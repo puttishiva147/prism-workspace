@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="108"
+                android:endY="108"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#0C1020" android:offset="0" />
+                <item android:color="#121A32" android:offset="0.55" />
+                <item android:color="#0B1325" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft radial ambient glow behind the multi-window prism -->
+    <path android:pathData="M54,10a44,44 0,1 1,-0.01,0z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="44"
+                android:type="radial">
+                <item android:color="#405B7CFF" android:offset="0" />
+                <item android:color="#184CD4B0" android:offset="0.55" />
+                <item android:color="#000C1020" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

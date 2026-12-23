@@ -1,0 +1,307 @@
+package com.universalworkspace.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.universalworkspace.app.AppDestination
+import com.universalworkspace.app.WorkspaceUiState
+import com.universalworkspace.app.WorkspaceViewModel
+import com.universalworkspace.app.data.AppCategory
+import com.universalworkspace.app.data.PlatformSpec
+import com.universalworkspace.app.data.UrlUtils
+import com.universalworkspace.app.ui.components.AddCustomAppDialog
+import com.universalworkspace.app.ui.components.CreateWindowDialog
+import com.universalworkspace.app.ui.components.PlatformBadge
+import com.universalworkspace.app.ui.theme.PrismTheme
+
+@Composable
+fun DirectoryScreen(
+    state: WorkspaceUiState,
+    viewModel: WorkspaceViewModel,
+    modifier: Modifier = Modifier
+) {
+    val palette = PrismTheme.palette
+    var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
+    var pendingCreatePlatform by remember { mutableStateOf<PlatformSpec?>(null) }
+    var showAddCustomDialog by remember { mutableStateOf(false) }
+
+    val filtered = remember(state.allPlatforms, query, selectedCategory) {
+        val q = query.trim()
+        state.allPlatforms.filter { p ->
+            val catOk = selectedCategory == null || p.category == selectedCategory
+            val qOk = q.isEmpty() ||
+                p.name.contains(q, ignoreCase = true) ||
+                p.url.contains(q, ignoreCase = true) ||
+                p.description.contains(q, ignoreCase = true)
+            catOk && qOk
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.surface)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { viewModel.navigateTo(AppDestination.WORKSPACE) }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = palette.textPrimary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("App Directory", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+                Text(
+                    "Launch unlimited isolated accounts or add any HTTPS web app",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+            }
+            OutlinedButton(
+                onClick = { showAddCustomDialog = true },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Custom", style = MaterialTheme.typography.labelMedium)
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search AI apps, productivity tools, or URLs…") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item {
+                FilterChip(
+                    selected = selectedCategory == null,
+                    onClick = { selectedCategory = null },
+                    label = { Text("All (${state.allPlatforms.size})") }
+                )
+            }
+            AppCategory.entries.forEach { category ->
+                item {
+                    val count = state.allPlatforms.count { it.category == category }
+                    FilterChip(
+                        selected = selectedCategory == category,
+                        onClick = { selectedCategory = if (selectedCategory == category) null else category },
+                        label = { Text("${category.label} ($count)") }
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(filtered, key = { it.id }) { platform ->
+                val openCount = state.windows.count { it.platformId == platform.id }
+                PlatformCard(
+                    platform = platform,
+                    openCount = openCount,
+                    onAddWindow = { pendingCreatePlatform = platform },
+                    onDeleteCustom = if (platform.isCustom) {
+                        { viewModel.deleteCustomPlatform(platform.id) }
+                    } else null
+                )
+            }
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showAddCustomDialog = true },
+                    color = palette.surfaceElevated,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PlatformBadge("+", 0xFF6E8BFF, size = 40.dp, cornerRadius = 12.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Add Any Web Application", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                            Text(
+                                "Enter any HTTPS URL to save it to your directory with isolated account sessions.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+
+    pendingCreatePlatform?.let { platform ->
+        val existingCount = state.windows.count { it.platformId == platform.id }
+        CreateWindowDialog(
+            platform = platform,
+            suggestedAccountNumber = existingCount + 1,
+            onCreate = { label, title, uaMode ->
+                viewModel.createWindow(platform, label, title, platform.accentColorHex, uaMode)
+            },
+            onDismiss = { pendingCreatePlatform = null }
+        )
+    }
+
+    if (showAddCustomDialog) {
+        AddCustomAppDialog(
+            onSave = { name, url, cat, color, launchNow ->
+                viewModel.saveCustomPlatform(name, url, cat, color, launchNow)
+            },
+            onDismiss = { showAddCustomDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun PlatformCard(
+    platform: PlatformSpec,
+    openCount: Int,
+    onAddWindow: () -> Unit,
+    onDeleteCustom: (() -> Unit)?
+) {
+    val palette = PrismTheme.palette
+    val accent = Color(platform.accentColorHex)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onAddWindow() },
+        color = palette.surfaceCard,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, palette.border)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PlatformBadge(platform.monogram, platform.accentColorHex, size = 46.dp, cornerRadius = 13.dp, platformId = platform.id)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = platform.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (openCount > 0) {
+                            Surface(
+                                color = accent.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = "$openCount open",
+                                    color = accent,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = UrlUtils.extractSafeHost(platform.url),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textTertiary
+                    )
+                }
+                if (onDeleteCustom != null) {
+                    IconButton(onClick = onDeleteCustom, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.DeleteOutline, "Remove custom app", tint = palette.textTertiary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Button(
+                    onClick = onAddWindow,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent.copy(alpha = 0.9f)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+            }
+            Text(
+                text = platform.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            Text(
+                text = platform.compatibilityNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textTertiary
+            )
+        }
+    }
+}

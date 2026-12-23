@@ -1,0 +1,911 @@
+package com.universalworkspace.app
+
+import android.app.Application
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.universalworkspace.app.data.AppCategory
+import com.universalworkspace.app.data.AppPreferences
+import com.universalworkspace.app.data.DownloadRecordEntity
+import com.universalworkspace.app.data.GestureMode
+import com.universalworkspace.app.data.MemoryBudgetMode
+import com.universalworkspace.app.data.PlatformCatalog
+import com.universalworkspace.app.data.PlatformSpec
+import com.universalworkspace.app.data.SplitLayoutRatios
+import com.universalworkspace.app.data.ThemeMode
+import com.universalworkspace.app.data.UrlUtils
+import com.universalworkspace.app.data.UserAgentMode
+import com.universalworkspace.app.data.WindowRuntimeInfo
+import com.universalworkspace.app.data.WindowRuntimeStatus
+import com.universalworkspace.app.data.WorkspaceLayoutMode
+import com.universalworkspace.app.data.WorkspaceWindow
+import com.universalworkspace.app.session.IsolationAuditResult
+import com.universalworkspace.app.session.IsolationCapabilities
+import com.universalworkspace.app.webview.PoolMetrics
+import com.universalworkspace.app.webview.WebPermissionPrompt
+import com.universalworkspace.app.webview.WebPopupRequest
+import com.universalworkspace.app.webview.WindowWebCallbacks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+enum class AppDestination {
+    WORKSPACE,
+    MANAGER,
+    DIRECTORY,
+    SETTINGS,
+    DOWNLOADS
+}
+
+data class PendingFileChooser(
+    val windowId: String,
+    val params: WebChromeClient.FileChooserParams,
+    val callback: ValueCallback<Array<Uri>>
+)
+
+data class WorkspaceUiState(
+    val destination: AppDestination = AppDestination.WORKSPACE,
+    val windows: List<WorkspaceWindow> = emptyList(),
+    val customPlatforms: List<PlatformSpec> = emptyList(),
+    val downloads: List<DownloadRecordEntity> = emptyList(),
+    val preferences: AppPreferences = AppPreferences(),
+    val activeWindowId: String? = null,
+    val splitWindowIds: List<String> = emptyList(),
+    val ratios: SplitLayoutRatios = SplitLayoutRatios(),
+    val runtimeMap: Map<String, WindowRuntimeInfo> = emptyMap(),
+    val capabilities: IsolationCapabilities? = null,
+    val poolMetrics: PoolMetrics? = null,
+    val auditResult: IsolationAuditResult? = null,
+    val headerCollapsed: Boolean = false,
+    val maximizedPaneWindowId: String? = null,
+    val initialized: Boolean = false
+) {
+    val allPlatforms: List<PlatformSpec>
+        get() = PlatformCatalog.builtInPlatforms + customPlatforms
+
+    val activeWindow: WorkspaceWindow?
+        get() = windows.firstOrNull { it.id == activeWindowId } ?: windows.firstOrNull()
+
+    val effectiveVisibleWindows: List<WorkspaceWindow>
+        get() {
+            if (windows.isEmpty()) return emptyList()
+            maximizedPaneWindowId?.let { maxId ->
+                windows.firstOrNull { it.id == maxId }?.let { return listOf(it) }
+            }
+            val count = preferences.currentLayout.paneCount
+            if (count <= 1) {
+                return listOfNotNull(activeWindow)
+            }
+            val chosen = splitWindowIds
+                .mapNotNull { id -> windows.firstOrNull { it.id == id } }
+                .distinctBy { it.id }
+                .toMutableList()
+            for (win in windows) {
+                if (chosen.size >= count) break
+                if (chosen.none { it.id == win.id }) {
+                    chosen.add(win)
+                }
+            }
+            return chosen.take(count)
+        }
+}
+
+class WorkspaceViewModel(application: Application) : AndroidViewModel(application), WindowWebCallbacks {
+    private val app = application as PrismApplication
+    private val repository = app.repository
+    private val prefsRepo = app.preferencesRepository
+    val profileManager = app.profileManager
+    val webViewPool = app.webViewPool
+
+    private val _destination = MutableStateFlow(AppDestination.WORKSPACE)
+    private val _activeWindowId = MutableStateFlow<String?>(null)
+    private val _splitWindowIds = MutableStateFlow<List<String>>(emptyList())
+    private val _ratios = MutableStateFlow(SplitLayoutRatios())
+    private val _runtimeMap = MutableStateFlow<Map<String, WindowRuntimeInfo>>(emptyMap())
+    private val _capabilities = MutableStateFlow<IsolationCapabilities?>(null)
+    private val _poolMetrics = MutableStateFlow<PoolMetrics?>(null)
+    private val _auditResult = MutableStateFlow<IsolationAuditResult?>(null)
+    private val _headerCollapsed = MutableStateFlow(false)
+    private val _maximizedPaneWindowId = MutableStateFlow<String?>(null)
+    private val _initialized = MutableStateFlow(false)
+
+    private val _permissionPrompt = MutableStateFlow<WebPermissionPrompt?>(null)
+    val permissionPrompt: StateFlow<WebPermissionPrompt?> = _permissionPrompt.asStateFlow()
+
+    private val _popupRequest = MutableStateFlow<WebPopupRequest?>(null)
+    val popupRequest: StateFlow<WebPopupRequest?> = _popupRequest.asStateFlow()
+
+    private val _fileChooserRequest = MutableSharedFlow<PendingFileChooser>(extraBufferCapacity = 4)
+    val fileChooserRequest = _fileChooserRequest.asSharedFlow()
+
+    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val toastMessage = _toastMessage.asSharedFlow()
+
+    private val latestPreferences = MutableStateFlow(AppPreferences())
+    private val latestWindows = MutableStateFlow<List<WorkspaceWindow>>(emptyList())
+
+    private val coreDataFlow = combine(
+        repository.windows,
+        repository.customPlatforms,
+        repository.downloads,
+        prefsRepo.preferences
+    ) { windows, customPlatforms, downloads, prefs ->
+        CoreData(windows, customPlatforms, downloads, prefs)
+    }
+
+    private val localUiFlow = combine(
+        _destination,
+        _activeWindowId,
+        _splitWindowIds,
+        _ratios,
+        _runtimeMap
+    ) { dest, activeId, splitIds, ratios, runtime ->
+        LocalUi(dest, activeId, splitIds, ratios, runtime)
+    }
+
+    private val metaUiFlow = combine(
+        _capabilities,
+        _poolMetrics,
+        _auditResult,
+        _headerCollapsed,
+        _maximizedPaneWindowId,
+        _initialized
+    ) { arr ->
+        MetaUi(
+            capabilities = arr[0] as IsolationCapabilities?,
+            poolMetrics = arr[1] as PoolMetrics?,
+            auditResult = arr[2] as IsolationAuditResult?,
+            headerCollapsed = arr[3] as Boolean,
+            maximizedPaneWindowId = arr[4] as String?,
+            initialized = arr[5] as Boolean
+        )
+    }
+
+    val uiState: StateFlow<WorkspaceUiState> = combine(
+        coreDataFlow,
+        localUiFlow,
+        metaUiFlow
+    ) { core, local, meta ->
+        latestPreferences.value = core.prefs
+        latestWindows.value = core.windows
+        WorkspaceUiState(
+            destination = local.dest,
+            windows = core.windows,
+            customPlatforms = core.customPlatforms,
+            downloads = core.downloads,
+            preferences = core.prefs,
+            activeWindowId = local.activeId ?: core.windows.firstOrNull()?.id,
+            splitWindowIds = local.splitIds,
+            ratios = local.ratios,
+            runtimeMap = local.runtime,
+            capabilities = meta.capabilities,
+            poolMetrics = meta.poolMetrics,
+            auditResult = meta.auditResult,
+            headerCollapsed = meta.headerCollapsed,
+            maximizedPaneWindowId = meta.maximizedPaneWindowId,
+            initialized = meta.initialized
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = WorkspaceUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            val prefs = prefsRepo.preferences.first()
+            latestPreferences.value = prefs
+            _ratios.value = SplitLayoutRatios(prefs.primaryRatio, prefs.secondaryRatio, prefs.tertiaryRatio).clamped()
+
+            val existing = withContext(Dispatchers.IO) { repository.getAllWindows() }
+            if (prefs.restoreWindowsOnLaunch) {
+                _activeWindowId.value = prefs.activeWindowId?.takeIf { id -> existing.any { it.id == id } }
+                    ?: existing.firstOrNull()?.id
+                _splitWindowIds.value = prefs.splitWindowIds.filter { id -> existing.any { it.id == id } }
+            } else {
+                // Respect user setting: start fresh layout while preserving saved account profiles if they reopen.
+                prefsRepo.setCurrentLayout(prefs.defaultLayout)
+                _activeWindowId.value = existing.firstOrNull()?.id
+                _splitWindowIds.value = emptyList()
+            }
+
+            refreshCapabilitiesAndMetrics()
+            _initialized.value = true
+        }
+    }
+
+    fun navigateTo(destination: AppDestination) {
+        _destination.value = destination
+        if (destination == AppDestination.SETTINGS || destination == AppDestination.MANAGER) {
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun toggleHeaderCollapsed() {
+        _headerCollapsed.update { !it }
+    }
+
+    fun refreshCapabilitiesAndMetrics() {
+        viewModelScope.launch(Dispatchers.Main) {
+            _capabilities.value = runCatching { profileManager.getCapabilities() }.getOrNull()
+            _poolMetrics.value = runCatching { webViewPool.metrics(latestWindows.value.size) }.getOrNull()
+            updateRuntimeStatusesFromPool()
+        }
+    }
+
+    private fun updateRuntimeStatusesFromPool() {
+        val visibleIds = uiState.value.effectiveVisibleWindows.map { it.id }.toSet()
+        webViewPool.updateVisibleWindows(visibleIds)
+        _runtimeMap.update { current ->
+            val updated = current.toMutableMap()
+            for (win in latestWindows.value) {
+                val prev = updated[win.id] ?: WindowRuntimeInfo()
+                val newStatus = when {
+                    prev.lastError != null || prev.isRendererCrashed -> WindowRuntimeStatus.ERROR
+                    win.id in visibleIds -> WindowRuntimeStatus.VISIBLE
+                    webViewPool.isLive(win.id) -> WindowRuntimeStatus.LIVE
+                    else -> if (prev.status == WindowRuntimeStatus.IDLE) WindowRuntimeStatus.IDLE else WindowRuntimeStatus.SLEEPING
+                }
+                updated[win.id] = prev.copy(status = newStatus)
+            }
+            updated
+        }
+    }
+
+    fun obtainWebView(window: WorkspaceWindow, darkModePreferred: Boolean): WebView {
+        val prefs = latestPreferences.value
+        val wv = webViewPool.getOrCreate(
+            window = window,
+            callbacks = this,
+            restoreNavigationState = prefs.restoreNavigationState,
+            allowThirdPartyCookies = prefs.thirdPartyCookiesPerProfile,
+            safeBrowsingEnabled = prefs.safeBrowsingEnabled,
+            darkModePreferred = darkModePreferred
+        )
+        webViewPool.updateVisibleWindows(uiState.value.effectiveVisibleWindows.map { it.id }.toSet())
+        webViewPool.enforceBudget(prefs.memoryBudgetMode, prefs.restoreNavigationState)
+        _poolMetrics.value = webViewPool.metrics(latestWindows.value.size)
+        updateRuntimeStatusesFromPool()
+        return wv
+    }
+
+    fun createWindow(
+        platform: PlatformSpec,
+        accountLabel: String,
+        customTitle: String? = null,
+        accentColorHex: Long = platform.accentColorHex,
+        userAgentMode: UserAgentMode = UserAgentMode.DEFAULT,
+        openImmediately: Boolean = true
+    ) {
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                repository.createWindow(
+                    platform = platform,
+                    accountLabel = accountLabel,
+                    customTitle = customTitle,
+                    accentColorHex = accentColorHex,
+                    userAgentMode = userAgentMode
+                )
+            }
+            if (openImmediately) {
+                selectWindow(created.id)
+                _destination.value = AppDestination.WORKSPACE
+            }
+            _toastMessage.tryEmit("Created isolated window: ${created.displayLabel}")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun duplicateWindowIsolated(source: WorkspaceWindow) {
+        viewModelScope.launch {
+            val clone = withContext(Dispatchers.IO) {
+                repository.duplicateWindowIsolated(source)
+            }
+            selectWindow(clone.id)
+            _toastMessage.tryEmit("Duplicated as new isolated session (${clone.shortProfileTag})")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun selectWindow(windowId: String) {
+        _activeWindowId.value = windowId
+        _maximizedPaneWindowId.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.setActiveWindowId(windowId)
+            repository.touchLastActive(windowId)
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            updateRuntimeStatusesFromPool()
+        }
+    }
+
+    fun openWindowFromManager(windowId: String) {
+        val currentLayout = latestPreferences.value.currentLayout
+        if (currentLayout.paneCount > 1) {
+            val existing = _splitWindowIds.value.toMutableList()
+            if (windowId !in existing) {
+                if (existing.size >= currentLayout.paneCount) {
+                    existing[0] = windowId
+                } else {
+                    existing.add(0, windowId)
+                }
+                setSplitWindows(existing)
+            }
+        }
+        selectWindow(windowId)
+        _destination.value = AppDestination.WORKSPACE
+    }
+
+    fun assignWindowToPane(paneIndex: Int, windowId: String) {
+        val count = latestPreferences.value.currentLayout.paneCount
+        val current = uiState.value.effectiveVisibleWindows.map { it.id }.toMutableList()
+        while (current.size < count) {
+            val next = latestWindows.value.firstOrNull { it.id !in current }?.id ?: break
+            current.add(next)
+        }
+        if (paneIndex in current.indices) {
+            val existingIdx = current.indexOf(windowId)
+            if (existingIdx >= 0 && existingIdx != paneIndex) {
+                // Swap panes so both remain interactive with zero duplicate WebView parenting!
+                val temp = current[paneIndex]
+                current[paneIndex] = windowId
+                current[existingIdx] = temp
+            } else {
+                current[paneIndex] = windowId
+            }
+            setSplitWindows(current)
+            selectWindow(windowId)
+        }
+    }
+
+    private fun setSplitWindows(ids: List<String>) {
+        val distinct = ids.distinct()
+        _splitWindowIds.value = distinct
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.setSplitWindowIds(distinct)
+        }
+    }
+
+    fun setLayoutMode(mode: WorkspaceLayoutMode) {
+        _maximizedPaneWindowId.value = null
+        val currentWindows = latestWindows.value
+        val desired = _splitWindowIds.value.filter { id -> currentWindows.any { it.id == id } }.toMutableList()
+        _activeWindowId.value?.let { activeId ->
+            if (activeId !in desired && currentWindows.any { it.id == activeId }) {
+                desired.add(0, activeId)
+            }
+        }
+        for (w in currentWindows) {
+            if (desired.size >= mode.paneCount) break
+            if (w.id !in desired) desired.add(w.id)
+        }
+        _splitWindowIds.value = desired
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.setCurrentLayout(mode)
+            prefsRepo.setSplitWindowIds(desired)
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            updateRuntimeStatusesFromPool()
+        }
+    }
+
+    fun toggleMaximizePane(windowId: String) {
+        _maximizedPaneWindowId.update { current ->
+            if (current == windowId) null else windowId
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            updateRuntimeStatusesFromPool()
+        }
+    }
+
+    fun updateSplitRatios(newRatios: SplitLayoutRatios, persist: Boolean = false) {
+        val clamped = newRatios.clamped()
+        _ratios.value = clamped
+        if (persist) {
+            viewModelScope.launch(Dispatchers.IO) {
+                prefsRepo.setSplitRatios(clamped)
+            }
+        }
+    }
+
+    fun renameWindow(windowId: String, newTitle: String, newAccountLabel: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.renameWindow(windowId, newTitle, newAccountLabel)
+        }
+    }
+
+    fun togglePin(window: WorkspaceWindow) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setPinned(window.id, !window.isPinned)
+        }
+    }
+
+    fun setWindowUserAgentMode(windowId: String, mode: UserAgentMode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setUserAgentMode(windowId, mode)
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.applyUserAgentMode(windowId, mode, reload = true)
+            _toastMessage.tryEmit("Switched layout mode to ${mode.label}")
+        }
+    }
+
+    fun moveWindow(windowId: String, direction: Int) {
+        val list = latestWindows.value.toMutableList()
+        val index = list.indexOfFirst { it.id == windowId }
+        if (index < 0) return
+        val target = (index + direction).coerceIn(0, list.lastIndex)
+        if (target == index) return
+        val item = list.removeAt(index)
+        list.add(target, item)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.persistOrder(list)
+        }
+    }
+
+    fun reorderWindows(fromIndex: Int, toIndex: Int) {
+        val list = latestWindows.value.toMutableList()
+        if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        val item = list.removeAt(fromIndex)
+        list.add(toIndex, item)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.persistOrder(list)
+        }
+    }
+
+    fun swipeRelativeWindow(delta: Int) {
+        val list = latestWindows.value
+        if (list.size < 2) return
+        val currentIdx = list.indexOfFirst { it.id == _activeWindowId.value }.coerceAtLeast(0)
+        val nextIdx = (currentIdx + delta).coerceIn(0, list.lastIndex)
+        if (nextIdx != currentIdx) {
+            selectWindow(list[nextIdx].id)
+        }
+    }
+
+    fun reloadWindow(windowId: String) {
+        _runtimeMap.update { map ->
+            map + (windowId to (map[windowId] ?: WindowRuntimeInfo()).copy(
+                lastError = null,
+                isAuthRestrictionLikely = false,
+                isRendererCrashed = false,
+                isLoading = true
+            ))
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            val wv = webViewPool.getLiveWebView(windowId)
+            val win = latestWindows.value.firstOrNull { it.id == windowId }
+            if (wv != null) {
+                wv.reload()
+            } else if (win != null) {
+                obtainWebView(win, isDarkThemeEffective())
+            }
+        }
+    }
+
+    fun goBack(windowId: String): Boolean {
+        val wv = webViewPool.getLiveWebView(windowId) ?: return false
+        return if (wv.canGoBack()) {
+            wv.goBack()
+            true
+        } else {
+            false
+        }
+    }
+
+    fun goForward(windowId: String) {
+        webViewPool.getLiveWebView(windowId)?.takeIf { it.canGoForward() }?.goForward()
+    }
+
+    fun goHome(window: WorkspaceWindow) {
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.getLiveWebView(window.id)?.loadUrl(window.initialUrl)
+        }
+    }
+
+    fun recoverCrashedWindow(window: WorkspaceWindow, darkModePreferred: Boolean) {
+        _runtimeMap.update { map ->
+            map + (window.id to WindowRuntimeInfo(status = WindowRuntimeStatus.VISIBLE, isLoading = true))
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            val prefs = latestPreferences.value
+            webViewPool.recreateAfterRendererCrash(
+                window = window,
+                callbacks = this@WorkspaceViewModel,
+                allowThirdPartyCookies = prefs.thirdPartyCookiesPerProfile,
+                safeBrowsingEnabled = prefs.safeBrowsingEnabled,
+                darkModePreferred = darkModePreferred
+            )
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    /**
+     * Clears cookies, cache, localStorage, IndexedDB, and service-worker data STRICTLY
+     * for [window]'s isolated profile. All other accounts stay logged in.
+     */
+    fun clearSingleWindowData(window: WorkspaceWindow, reloadAfter: Boolean = true) {
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.clearLiveViewHistoryAndCache(window.id)
+            val cleared = profileManager.clearSingleProfileData(window.profileName)
+            _runtimeMap.update { map ->
+                map + (window.id to WindowRuntimeInfo(status = WindowRuntimeStatus.VISIBLE))
+            }
+            if (reloadAfter) {
+                webViewPool.getLiveWebView(window.id)?.loadUrl(window.initialUrl)
+            }
+            _toastMessage.tryEmit(
+                if (cleared) "Cleared isolated data for ${window.displayLabel}. Other accounts remain intact."
+                else "Multi-profile clearing unavailable on this System WebView."
+            )
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun closeWindow(window: WorkspaceWindow, wipeSessionData: Boolean) {
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.destroyWindow(window.id, deleteSavedState = true)
+            if (wipeSessionData) {
+                // Phase 1: wipe cookies/storage immediately in this isolated profile.
+                profileManager.clearSingleProfileData(window.profileName)
+            }
+            withContext(Dispatchers.IO) {
+                repository.deleteWindow(window.id)
+                if (wipeSessionData) {
+                    // Phase 2: queue Chromium profile directory deletion for next cold start.
+                    repository.enqueueProfileDeletion(window.profileName)
+                }
+            }
+            val remaining = latestWindows.value.filter { it.id != window.id }
+            if (_activeWindowId.value == window.id) {
+                _activeWindowId.value = remaining.firstOrNull()?.id
+                prefsRepo.setActiveWindowId(_activeWindowId.value)
+            }
+            if (_maximizedPaneWindowId.value == window.id) {
+                _maximizedPaneWindowId.value = null
+            }
+            setSplitWindows(_splitWindowIds.value.filter { it != window.id })
+            _runtimeMap.update { it - window.id }
+            _toastMessage.tryEmit(
+                if (wipeSessionData) "Closed & wiped ${window.displayLabel}"
+                else "Closed ${window.displayLabel}"
+            )
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun sleepHiddenWindowsNow() {
+        viewModelScope.launch(Dispatchers.Main) {
+            val evicted = webViewPool.sleepAllHidden(latestPreferences.value.restoreNavigationState)
+            _toastMessage.tryEmit("Saved & slept ${evicted.size} background window(s). Sessions remain logged in.")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun runIsolationAudit() {
+        viewModelScope.launch(Dispatchers.Main) {
+            val result = profileManager.runIsolationAudit(latestWindows.value)
+            _auditResult.value = result
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun saveCustomPlatform(name: String, url: String, category: AppCategory, accentColorHex: Long, launchNow: Boolean) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                repository.saveCustomPlatform(name, url, category, accentColorHex)
+            }
+            if (saved == null) {
+                _toastMessage.tryEmit("Enter a valid HTTPS website address (e.g., app.example.com).")
+                return@launch
+            }
+            _toastMessage.tryEmit("Added ${saved.name} to directory")
+            if (launchNow) {
+                createWindow(saved, accountLabel = "Account 1")
+            }
+        }
+    }
+
+    fun deleteCustomPlatform(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteCustomPlatform(id)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setThemeMode(mode) }
+        val dark = mode == ThemeMode.DARK
+        viewModelScope.launch(Dispatchers.Main) { webViewPool.applyDarkModeToAll(dark) }
+    }
+
+    fun setDefaultLayout(mode: WorkspaceLayoutMode) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setDefaultLayout(mode) }
+    }
+
+    fun setGestureMode(mode: GestureMode) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setGestureMode(mode) }
+    }
+
+    fun setRestoreWindows(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setRestoreWindows(enabled) }
+    }
+
+    fun setRestoreNavigationState(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setRestoreNavigationState(enabled) }
+    }
+
+    fun setMemoryBudgetMode(mode: MemoryBudgetMode) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setMemoryBudgetMode(mode) }
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.enforceBudget(mode, latestPreferences.value.restoreNavigationState)
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun setSafeBrowsing(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setSafeBrowsing(enabled) }
+    }
+
+    fun setThirdPartyCookiesPerProfile(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setThirdPartyCookiesPerProfile(enabled) }
+        viewModelScope.launch(Dispatchers.Main) { webViewPool.applyThirdPartyCookiesToAll(enabled) }
+    }
+
+    fun setShowWindowIndicatorStrip(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setShowWindowIndicatorStrip(enabled) }
+    }
+
+    fun setCompactPaneHeaders(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setCompactPaneHeaders(enabled) }
+    }
+
+    fun setAutoSleepOnLowMemory(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setAutoSleepOnLowMemory(enabled) }
+    }
+
+    fun acceptPrivacyNotice() {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.acceptPrivacyNotice() }
+    }
+
+    fun deleteDownloadRecord(id: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.deleteDownloadRecord(id) }
+    }
+
+    fun clearDownloadRecords() {
+        viewModelScope.launch(Dispatchers.IO) { repository.clearDownloadRecords() }
+    }
+
+    fun openInCustomTab(context: Context, url: String) {
+        runCatching {
+            val uri = Uri.parse(url)
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            if (scheme != "https" && scheme != "http") return
+            val customTabs = CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+            customTabs.launchUrl(context, uri)
+        }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
+        }
+    }
+
+    fun dismissPermissionPrompt() {
+        _permissionPrompt.value = null
+    }
+
+    fun dismissPopupRequest() {
+        _popupRequest.value = null
+    }
+
+    fun onHostPause() {
+        webViewPool.pauseAll()
+    }
+
+    fun onHostResume() {
+        webViewPool.resumeVisible()
+        refreshCapabilitiesAndMetrics()
+    }
+
+    private fun isDarkThemeEffective(): Boolean {
+        return latestPreferences.value.themeMode != ThemeMode.LIGHT
+    }
+
+    // region WindowWebCallbacks
+    override fun onProgressChanged(windowId: String, progress: Int) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(progress = progress, isLoading = progress in 1..99))
+        }
+    }
+
+    override fun onTitleChanged(windowId: String, title: String) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(pageTitle = title))
+        }
+    }
+
+    override fun onPageStarted(windowId: String, url: String) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(
+                isLoading = true,
+                lastError = null,
+                isAuthRestrictionLikely = false,
+                isRendererCrashed = false
+            ))
+        }
+    }
+
+    override fun onPageFinished(windowId: String, url: String, canGoBack: Boolean, canGoForward: Boolean) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(
+                isLoading = false,
+                progress = 100,
+                canGoBack = canGoBack,
+                canGoForward = canGoForward
+            ))
+        }
+        if (url.startsWith("https://")) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.updateWindowUrl(windowId, url)
+            }
+        }
+    }
+
+    override fun onPageError(windowId: String, url: String, message: String, isAuthRestriction: Boolean) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(
+                status = WindowRuntimeStatus.ERROR,
+                isLoading = false,
+                lastError = message,
+                isAuthRestrictionLikely = isAuthRestriction
+            ))
+        }
+    }
+
+    override fun onRenderProcessGone(windowId: String, didCrash: Boolean) {
+        _runtimeMap.update { map ->
+            val prev = map[windowId] ?: WindowRuntimeInfo()
+            map + (windowId to prev.copy(
+                status = WindowRuntimeStatus.ERROR,
+                isLoading = false,
+                isRendererCrashed = true,
+                lastError = if (didCrash) {
+                    "This window's renderer crashed. Other windows remain running safely."
+                } else {
+                    "Android reclaimed this window's renderer due to memory pressure."
+                }
+            ))
+        }
+    }
+
+    override fun onFileChooserRequested(
+        windowId: String,
+        params: WebChromeClient.FileChooserParams,
+        callback: ValueCallback<Array<Uri>>
+    ) {
+        _fileChooserRequest.tryEmit(PendingFileChooser(windowId, params, callback))
+    }
+
+    override fun onPermissionRequested(prompt: WebPermissionPrompt) {
+        _permissionPrompt.value = prompt
+    }
+
+    override fun onPopupRequested(request: WebPopupRequest) {
+        _popupRequest.value = request
+    }
+
+    override fun onDownloadRequested(
+        windowId: String,
+        url: String,
+        userAgent: String,
+        contentDisposition: String,
+        mimeType: String,
+        contentLength: Long
+    ) {
+        val window = latestWindows.value.firstOrNull { it.id == windowId } ?: return
+        if (!url.startsWith("https://")) {
+            _toastMessage.tryEmit("Blocked non-HTTPS download for security.")
+            return
+        }
+        val rawName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val safeName = UrlUtils.sanitizeFilename(rawName)
+        runCatching {
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(safeName)
+                setDescription("Downloaded from ${window.displayLabel}")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                if (userAgent.isNotBlank()) addRequestHeader("User-Agent", userAgent)
+                // Strictly pull cookies from THIS window's isolated profile (never the global singleton!).
+                profileManager.getCookieHeaderForDownload(window.profileName, url)?.let { cookie ->
+                    if (cookie.isNotBlank()) addRequestHeader("Cookie", cookie)
+                }
+            }
+            val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val dmId = dm.enqueue(request)
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.recordDownload(
+                    DownloadRecordEntity(
+                        id = UUID.randomUUID().toString(),
+                        windowId = windowId,
+                        windowTitle = window.displayLabel,
+                        filename = safeName,
+                        host = UrlUtils.extractSafeHost(url),
+                        mimeType = mimeType.ifBlank { "application/octet-stream" },
+                        contentLength = contentLength,
+                        downloadManagerId = dmId,
+                        status = "Queued",
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            _toastMessage.tryEmit("Downloading $safeName…")
+        }.onFailure {
+            _toastMessage.tryEmit("Download could not start on this device.")
+        }
+    }
+
+    override fun onExternalSchemeRequested(windowId: String, uri: Uri) {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme == "mailto" || scheme == "tel") {
+            runCatching {
+                app.startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
+        }
+    }
+    // endregion
+
+    private data class CoreData(
+        val windows: List<WorkspaceWindow>,
+        val customPlatforms: List<PlatformSpec>,
+        val downloads: List<DownloadRecordEntity>,
+        val prefs: AppPreferences
+    )
+
+    private data class LocalUi(
+        val dest: AppDestination,
+        val activeId: String?,
+        val splitIds: List<String>,
+        val ratios: SplitLayoutRatios,
+        val runtime: Map<String, WindowRuntimeInfo>
+    )
+
+    private data class MetaUi(
+        val capabilities: IsolationCapabilities?,
+        val poolMetrics: PoolMetrics?,
+        val auditResult: IsolationAuditResult?,
+        val headerCollapsed: Boolean,
+        val maximizedPaneWindowId: String?,
+        val initialized: Boolean
+    )
+}

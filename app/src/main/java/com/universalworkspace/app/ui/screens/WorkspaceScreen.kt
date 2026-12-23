@@ -1,0 +1,1110 @@
+package com.universalworkspace.app.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.universalworkspace.app.AppDestination
+import com.universalworkspace.app.WorkspaceUiState
+import com.universalworkspace.app.WorkspaceViewModel
+import com.universalworkspace.app.data.GestureMode
+import com.universalworkspace.app.data.LayoutMath
+import com.universalworkspace.app.data.PlatformCatalog
+import com.universalworkspace.app.data.PlatformSpec
+import com.universalworkspace.app.data.SplitLayoutRatios
+import com.universalworkspace.app.data.WindowRuntimeInfo
+import com.universalworkspace.app.data.WindowRuntimeStatus
+import com.universalworkspace.app.data.WorkspaceLayoutMode
+import com.universalworkspace.app.data.WorkspaceWindow
+import com.universalworkspace.app.ui.components.CreateWindowDialog
+import com.universalworkspace.app.ui.components.IsolationPill
+import com.universalworkspace.app.ui.components.LayoutPickerSheet
+import com.universalworkspace.app.ui.components.PlatformBadge
+import com.universalworkspace.app.ui.components.PrismLogoMark
+import com.universalworkspace.app.ui.components.StatusDot
+import com.universalworkspace.app.ui.components.UnsupportedWebViewBanner
+import com.universalworkspace.app.ui.components.WebWindowPane
+import com.universalworkspace.app.ui.theme.PrismTheme
+import kotlinx.coroutines.launch
+
+@Composable
+fun WorkspaceScreen(
+    state: WorkspaceUiState,
+    viewModel: WorkspaceViewModel,
+    darkModePreferred: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = PrismTheme.palette
+    val context = LocalContext.current
+    var showLayoutSheet by remember { mutableStateOf(false) }
+    var pendingCreatePlatform by remember { mutableStateOf<PlatformSpec?>(null) }
+
+    val activeWindow = state.activeWindow
+    val multiProfileSupported = state.capabilities?.multiProfileSupported ?: true
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.background)
+    ) {
+        // Collapsible premium native workspace header (NOT a traditional browser address bar!)
+        AnimatedVisibility(visible = !state.headerCollapsed) {
+            WorkspaceHeaderBar(
+                activeWindow = activeWindow,
+                windowCount = state.windows.size,
+                layoutMode = state.preferences.currentLayout,
+                isMultiProfileSupported = multiProfileSupported,
+                isMaximized = state.maximizedPaneWindowId != null,
+                onOpenManager = { viewModel.navigateTo(AppDestination.MANAGER) },
+                onOpenDirectory = { viewModel.navigateTo(AppDestination.DIRECTORY) },
+                onOpenLayoutPicker = { showLayoutSheet = true },
+                onRestoreSplit = {
+                    activeWindow?.let { viewModel.toggleMaximizePane(it.id) }
+                },
+                onOpenSettings = { viewModel.navigateTo(AppDestination.SETTINGS) },
+                onCollapse = { viewModel.toggleHeaderCollapsed() }
+            )
+        }
+
+        if (state.headerCollapsed) {
+            // Ultra-minimal floating expand pill bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.surface)
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = activeWindow?.displayLabel ?: "Prism Workspace",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(onClick = { showLayoutSheet = true }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Splitscreen, "Layout", tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+                    }
+                    IconButton(onClick = { viewModel.navigateTo(AppDestination.MANAGER) }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Layers, "Windows", tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+                    }
+                    IconButton(onClick = { viewModel.toggleHeaderCollapsed() }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Expand Header", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        val caps = state.capabilities
+        if (caps != null && !caps.multiProfileSupported) {
+            UnsupportedWebViewBanner(
+                versionName = caps.webViewVersionName,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+
+        // Slim swipeable window indicator strip (always shows live/sleeping states & lets users switch effortlessly)
+        if (state.windows.isNotEmpty() && state.preferences.showWindowIndicatorStrip) {
+            WindowIndicatorStrip(
+                windows = state.windows,
+                activeWindowId = activeWindow?.id,
+                visibleWindowIds = state.effectiveVisibleWindows.map { it.id }.toSet(),
+                runtimeMap = state.runtimeMap,
+                gestureEnabled = state.preferences.gestureMode != GestureMode.BUTTONS_ONLY,
+                onSelectWindow = { viewModel.selectWindow(it) },
+                onSwipeDelta = { delta -> viewModel.swipeRelativeWindow(delta) },
+                onAddClick = { viewModel.navigateTo(AppDestination.DIRECTORY) }
+            )
+        }
+
+        // Main Interactive Canvas
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (state.windows.isEmpty()) {
+                EmptyWorkspaceOnboarding(
+                    onQuickAdd = { platform -> pendingCreatePlatform = platform },
+                    onBrowseDirectory = { viewModel.navigateTo(AppDestination.DIRECTORY) }
+                )
+            } else if (state.preferences.currentLayout == WorkspaceLayoutMode.SINGLE || state.maximizedPaneWindowId != null) {
+                SingleWindowWorkspace(
+                    state = state,
+                    viewModel = viewModel,
+                    darkModePreferred = darkModePreferred,
+                    multiProfileSupported = multiProfileSupported,
+                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
+                )
+            } else {
+                SplitWorkspaceContent(
+                    visibleWindows = state.effectiveVisibleWindows,
+                    allWindows = state.windows,
+                    layoutMode = state.preferences.currentLayout,
+                    ratios = state.ratios,
+                    activeWindowId = activeWindow?.id,
+                    runtimeMap = state.runtimeMap,
+                    isMultiProfileSupported = multiProfileSupported,
+                    darkModePreferred = darkModePreferred,
+                    viewModel = viewModel,
+                    onUpdateRatios = { newRatios, persist -> viewModel.updateSplitRatios(newRatios, persist) },
+                    onAddWindowClick = { viewModel.navigateTo(AppDestination.DIRECTORY) },
+                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
+                )
+            }
+        }
+    }
+
+    if (showLayoutSheet) {
+        LayoutPickerSheet(
+            currentLayout = state.preferences.currentLayout,
+            windowCount = state.windows.size,
+            onSelect = { mode -> viewModel.setLayoutMode(mode) },
+            onDismiss = { showLayoutSheet = false }
+        )
+    }
+
+    pendingCreatePlatform?.let { platform ->
+        val existingCount = state.windows.count { it.platformId == platform.id }
+        CreateWindowDialog(
+            platform = platform,
+            suggestedAccountNumber = existingCount + 1,
+            onCreate = { label, title, uaMode ->
+                viewModel.createWindow(platform, label, title, platform.accentColorHex, uaMode)
+            },
+            onDismiss = { pendingCreatePlatform = null }
+        )
+    }
+}
+
+@Composable
+private fun WorkspaceHeaderBar(
+    activeWindow: WorkspaceWindow?,
+    windowCount: Int,
+    layoutMode: WorkspaceLayoutMode,
+    isMultiProfileSupported: Boolean,
+    isMaximized: Boolean,
+    onOpenManager: () -> Unit,
+    onOpenDirectory: () -> Unit,
+    onOpenLayoutPicker: () -> Unit,
+    onRestoreSplit: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCollapse: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    Surface(
+        color = palette.surface,
+        border = BorderStroke(0.5.dp, palette.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Clean Brand / Active Window identity (tap to open Window Manager)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        if (activeWindow != null) onOpenManager() else onOpenDirectory()
+                    }
+                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (activeWindow != null) {
+                    PlatformBadge(
+                        monogram = PlatformCatalog.monogramForName(activeWindow.title),
+                        accentColorHex = activeWindow.accentColorHex,
+                        size = 34.dp,
+                        cornerRadius = 10.dp,
+                        platformId = activeWindow.platformId
+                    )
+                } else {
+                    PrismLogoMark(size = 34.dp)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeWindow?.title ?: "Prism Workspace",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                activeWindow != null && activeWindow.accountLabel.isNotBlank() ->
+                                    activeWindow.accountLabel
+                                activeWindow != null ->
+                                    activeWindow.safeHost.ifBlank { "Private session" }
+                                else -> "Separate accounts, one app"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (activeWindow != null && isMultiProfileSupported) {
+                            IsolationPill(profileTag = "Isolated")
+                        }
+                    }
+                }
+            }
+
+            if (isMaximized) {
+                IconButton(onClick = onRestoreSplit, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.CloseFullscreen, "Exit maximize", tint = palette.accent, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            // Clear Split-Screen layout pill
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenLayoutPicker() },
+                color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accentSoft else palette.surfaceCard,
+                border = BorderStroke(
+                    1.dp,
+                    if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent.copy(alpha = 0.65f) else palette.border
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Splitscreen,
+                        contentDescription = "Split screen layout",
+                        tint = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (layoutMode == WorkspaceLayoutMode.SINGLE) "Split" else layoutMode.shortLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.textPrimary
+                    )
+                }
+            }
+
+            // Focus mode collapse button (only when windows are open)
+            if (windowCount > 0) {
+                IconButton(onClick = onCollapse, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Rounded.KeyboardArrowUp,
+                        "Full-screen focus mode",
+                        tint = palette.textTertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindowIndicatorStrip(
+    windows: List<WorkspaceWindow>,
+    activeWindowId: String?,
+    visibleWindowIds: Set<String>,
+    runtimeMap: Map<String, WindowRuntimeInfo>,
+    gestureEnabled: Boolean,
+    onSelectWindow: (String) -> Unit,
+    onSwipeDelta: (Int) -> Unit,
+    onAddClick: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    val listState = rememberLazyListState()
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    val activeIndex = windows.indexOfFirst { it.id == activeWindowId }.coerceAtLeast(0)
+    LaunchedEffect(activeIndex) {
+        if (windows.isNotEmpty()) {
+            listState.animateScrollToItem(activeIndex.coerceIn(0, windows.lastIndex))
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.surface.copy(alpha = 0.9f))
+            .then(
+                if (gestureEnabled && windows.size > 1) {
+                    Modifier.pointerInput(windows.size, activeWindowId) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccum = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
+                            onDragEnd = {
+                                if (dragAccum < -90f) onSwipeDelta(1)
+                                else if (dragAccum > 90f) onSwipeDelta(-1)
+                                dragAccum = 0f
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (windows.size > 1) {
+            IconButton(
+                onClick = { onSwipeDelta(-1) },
+                enabled = activeIndex > 0,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.ChevronLeft,
+                    contentDescription = "Previous window",
+                    tint = if (activeIndex > 0) palette.textSecondary else palette.border,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        LazyRow(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            itemsIndexed(windows, key = { _, w -> w.id }) { _, win ->
+                val isActive = win.id == activeWindowId
+                val isVisible = win.id in visibleWindowIds
+                val accent = Color(win.accentColorHex)
+                val status = runtimeMap[win.id]?.status ?: WindowRuntimeStatus.IDLE
+
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onSelectWindow(win.id) },
+                    color = when {
+                        isActive -> accent.copy(alpha = 0.20f)
+                        isVisible -> palette.accentSoft
+                        else -> palette.surfaceCard
+                    },
+                    border = BorderStroke(
+                        width = if (isActive) 1.2.dp else 0.7.dp,
+                        color = when {
+                            isActive -> accent.copy(alpha = 0.85f)
+                            isVisible -> palette.accent.copy(alpha = 0.45f)
+                            else -> palette.border
+                        }
+                    ),
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        StatusDot(status = status, size = 6.dp)
+                        Text(
+                            text = win.displayLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isActive) palette.textPrimary else palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            item {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onAddClick() },
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.7.dp, palette.border),
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(13.dp))
+                        Text("New", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                    }
+                }
+            }
+        }
+        if (windows.size > 1) {
+            IconButton(
+                onClick = { onSwipeDelta(1) },
+                enabled = activeIndex < windows.lastIndex,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = "Next window",
+                    tint = if (activeIndex < windows.lastIndex) palette.textSecondary else palette.border,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SingleWindowWorkspace(
+    state: WorkspaceUiState,
+    viewModel: WorkspaceViewModel,
+    darkModePreferred: Boolean,
+    multiProfileSupported: Boolean,
+    onOpenExternal: (String) -> Unit
+) {
+    val windows = state.windows
+    if (windows.isEmpty()) return
+
+    val activeIdx = windows.indexOfFirst { it.id == state.activeWindow?.id }.coerceAtLeast(0)
+    val isMaximized = state.maximizedPaneWindowId != null
+
+    if (state.preferences.gestureMode == GestureMode.FULL_PAGER && !isMaximized && windows.size > 1) {
+        val pagerState = rememberPagerState(initialPage = activeIdx, pageCount = { windows.size })
+        val scope = rememberCoroutineScope()
+
+        LaunchedEffect(activeIdx) {
+            if (pagerState.currentPage != activeIdx && activeIdx in windows.indices) {
+                pagerState.animateScrollToPage(activeIdx)
+            }
+        }
+        LaunchedEffect(pagerState.currentPage) {
+            windows.getOrNull(pagerState.currentPage)?.let { target ->
+                if (target.id != state.activeWindow?.id) {
+                    viewModel.selectWindow(target.id)
+                }
+            }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val win = windows[page]
+            WebWindowPane(
+                window = win,
+                allWindows = windows,
+                runtime = state.runtimeMap[win.id] ?: WindowRuntimeInfo(),
+                isSplitPane = false,
+                isFocused = page == pagerState.currentPage,
+                isMaximized = false,
+                isMultiProfileSupported = multiProfileSupported,
+                showCompactHeader = state.preferences.compactPaneHeaders,
+                darkModePreferred = darkModePreferred,
+                obtainWebView = { w, dark -> viewModel.obtainWebView(w, dark) },
+                onFocus = { scope.launch { pagerState.animateScrollToPage(page) } },
+                onReload = { viewModel.reloadWindow(win.id) },
+                onGoBack = { viewModel.goBack(win.id) },
+                onGoHome = { viewModel.goHome(win) },
+                onToggleMaximize = { viewModel.toggleMaximizePane(win.id) },
+                onSwapWindow = {},
+                onToggleUserAgent = {
+                    val next = if (win.userAgentMode == com.universalworkspace.app.data.UserAgentMode.DESKTOP) {
+                        com.universalworkspace.app.data.UserAgentMode.DEFAULT
+                    } else {
+                        com.universalworkspace.app.data.UserAgentMode.DESKTOP
+                    }
+                    viewModel.setWindowUserAgentMode(win.id, next)
+                },
+                onClearSingleWindowData = { viewModel.clearSingleWindowData(win) },
+                onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
+                onOpenInExternalBrowser = onOpenExternal,
+                onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else {
+        val win = state.effectiveVisibleWindows.firstOrNull() ?: windows[activeIdx]
+        var edgeDragAccum by remember { mutableFloatStateOf(0f) }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            WebWindowPane(
+                window = win,
+                allWindows = windows,
+                runtime = state.runtimeMap[win.id] ?: WindowRuntimeInfo(),
+                isSplitPane = false,
+                isFocused = true,
+                isMaximized = isMaximized,
+                isMultiProfileSupported = multiProfileSupported,
+                showCompactHeader = state.preferences.compactPaneHeaders,
+                darkModePreferred = darkModePreferred,
+                obtainWebView = { w, dark -> viewModel.obtainWebView(w, dark) },
+                onFocus = {},
+                onReload = { viewModel.reloadWindow(win.id) },
+                onGoBack = { viewModel.goBack(win.id) },
+                onGoHome = { viewModel.goHome(win) },
+                onToggleMaximize = { viewModel.toggleMaximizePane(win.id) },
+                onSwapWindow = {},
+                onToggleUserAgent = {
+                    val next = if (win.userAgentMode == com.universalworkspace.app.data.UserAgentMode.DESKTOP) {
+                        com.universalworkspace.app.data.UserAgentMode.DEFAULT
+                    } else {
+                        com.universalworkspace.app.data.UserAgentMode.DESKTOP
+                    }
+                    viewModel.setWindowUserAgentMode(win.id, next)
+                },
+                onClearSingleWindowData = { viewModel.clearSingleWindowData(win) },
+                onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
+                onOpenInExternalBrowser = onOpenExternal,
+                onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Thin non-intrusive edge swipe rails so websites scroll with zero gesture conflict!
+            if (state.preferences.gestureMode == GestureMode.STRIP_AND_EDGE && !isMaximized && windows.size > 1) {
+                if (activeIdx > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .width(16.dp)
+                            .pointerInput(win.id, windows.size) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { edgeDragAccum = 0f },
+                                    onHorizontalDrag = { _, amt -> edgeDragAccum += amt },
+                                    onDragEnd = {
+                                        if (edgeDragAccum > 60f) viewModel.swipeRelativeWindow(-1)
+                                        edgeDragAccum = 0f
+                                    }
+                                )
+                            }
+                    )
+                }
+                if (activeIdx < windows.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(16.dp)
+                            .pointerInput(win.id, windows.size) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { edgeDragAccum = 0f },
+                                    onHorizontalDrag = { _, amt -> edgeDragAccum += amt },
+                                    onDragEnd = {
+                                        if (edgeDragAccum < -60f) viewModel.swipeRelativeWindow(1)
+                                        edgeDragAccum = 0f
+                                    }
+                                )
+                            }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitWorkspaceContent(
+    visibleWindows: List<WorkspaceWindow>,
+    allWindows: List<WorkspaceWindow>,
+    layoutMode: WorkspaceLayoutMode,
+    ratios: SplitLayoutRatios,
+    activeWindowId: String?,
+    runtimeMap: Map<String, WindowRuntimeInfo>,
+    isMultiProfileSupported: Boolean,
+    darkModePreferred: Boolean,
+    viewModel: WorkspaceViewModel,
+    onUpdateRatios: (SplitLayoutRatios, Boolean) -> Unit,
+    onAddWindowClick: () -> Unit,
+    onOpenExternal: (String) -> Unit
+) {
+    val palette = PrismTheme.palette
+    val density = LocalDensity.current
+
+    @Composable
+    fun paneOrPlaceholder(index: Int, modifier: Modifier) {
+        val win = visibleWindows.getOrNull(index)
+        if (win != null) {
+            WebWindowPane(
+                window = win,
+                allWindows = allWindows,
+                runtime = runtimeMap[win.id] ?: WindowRuntimeInfo(),
+                isSplitPane = true,
+                isFocused = win.id == activeWindowId,
+                isMaximized = false,
+                isMultiProfileSupported = isMultiProfileSupported,
+                showCompactHeader = true,
+                darkModePreferred = darkModePreferred,
+                obtainWebView = { w, dark -> viewModel.obtainWebView(w, dark) },
+                onFocus = { viewModel.selectWindow(win.id) },
+                onReload = { viewModel.reloadWindow(win.id) },
+                onGoBack = { viewModel.goBack(win.id) },
+                onGoHome = { viewModel.goHome(win) },
+                onToggleMaximize = { viewModel.toggleMaximizePane(win.id) },
+                onSwapWindow = { replacement -> viewModel.assignWindowToPane(index, replacement.id) },
+                onToggleUserAgent = {
+                    val next = if (win.userAgentMode == com.universalworkspace.app.data.UserAgentMode.DESKTOP) {
+                        com.universalworkspace.app.data.UserAgentMode.DEFAULT
+                    } else {
+                        com.universalworkspace.app.data.UserAgentMode.DESKTOP
+                    }
+                    viewModel.setWindowUserAgentMode(win.id, next)
+                },
+                onClearSingleWindowData = { viewModel.clearSingleWindowData(win) },
+                onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
+                onOpenInExternalBrowser = onOpenExternal,
+                onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                modifier = modifier
+            )
+        } else {
+            Surface(
+                modifier = modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onAddWindowClick() },
+                color = palette.surfaceElevated,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, palette.border)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.accent, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text("Add Isolated Window", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                    Text(
+                        "Pane ${index + 1} is empty",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textTertiary
+                    )
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(6.dp)
+    ) {
+        val totalWidthPx = with(density) { maxWidth.toPx() }
+        val totalHeightPx = with(density) { maxHeight.toPx() }
+
+        when (layoutMode) {
+            WorkspaceLayoutMode.SINGLE -> paneOrPlaceholder(0, Modifier.fillMaxSize())
+
+            WorkspaceLayoutMode.SPLIT_2_VERTICAL -> Column(Modifier.fillMaxSize()) {
+                paneOrPlaceholder(0, Modifier.weight(ratios.primarySplit).fillMaxWidth())
+                HorizontalSplitHandle(
+                    onDragDeltaPx = { dy ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dy, totalHeightPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                paneOrPlaceholder(1, Modifier.weight(1f - ratios.primarySplit).fillMaxWidth())
+            }
+
+            WorkspaceLayoutMode.SPLIT_2_HORIZONTAL -> Row(Modifier.fillMaxSize()) {
+                paneOrPlaceholder(0, Modifier.weight(ratios.primarySplit).fillMaxHeight())
+                VerticalSplitHandle(
+                    onDragDeltaPx = { dx ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dx, totalWidthPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                paneOrPlaceholder(1, Modifier.weight(1f - ratios.primarySplit).fillMaxHeight())
+            }
+
+            WorkspaceLayoutMode.SPLIT_3_TOP_WIDE -> Column(Modifier.fillMaxSize()) {
+                paneOrPlaceholder(0, Modifier.weight(ratios.primarySplit).fillMaxWidth())
+                HorizontalSplitHandle(
+                    onDragDeltaPx = { dy ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dy, totalHeightPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                Row(Modifier.weight(1f - ratios.primarySplit).fillMaxWidth()) {
+                    paneOrPlaceholder(1, Modifier.weight(ratios.secondarySplit).fillMaxHeight())
+                    VerticalSplitHandle(
+                        onDragDeltaPx = { dx ->
+                            onUpdateRatios(
+                                ratios.copy(secondarySplit = LayoutMath.applyDelta(ratios.secondarySplit, dx, totalWidthPx)),
+                                false
+                            )
+                        },
+                        onDragEnd = { onUpdateRatios(ratios, true) }
+                    )
+                    paneOrPlaceholder(2, Modifier.weight(1f - ratios.secondarySplit).fillMaxHeight())
+                }
+            }
+
+            WorkspaceLayoutMode.SPLIT_3_LEFT_WIDE -> Row(Modifier.fillMaxSize()) {
+                paneOrPlaceholder(0, Modifier.weight(ratios.primarySplit).fillMaxHeight())
+                VerticalSplitHandle(
+                    onDragDeltaPx = { dx ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dx, totalWidthPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                Column(Modifier.weight(1f - ratios.primarySplit).fillMaxHeight()) {
+                    paneOrPlaceholder(1, Modifier.weight(ratios.secondarySplit).fillMaxWidth())
+                    HorizontalSplitHandle(
+                        onDragDeltaPx = { dy ->
+                            onUpdateRatios(
+                                ratios.copy(secondarySplit = LayoutMath.applyDelta(ratios.secondarySplit, dy, totalHeightPx)),
+                                false
+                            )
+                        },
+                        onDragEnd = { onUpdateRatios(ratios, true) }
+                    )
+                    paneOrPlaceholder(2, Modifier.weight(1f - ratios.secondarySplit).fillMaxWidth())
+                }
+            }
+
+            WorkspaceLayoutMode.SPLIT_3_STACK -> Column(Modifier.fillMaxSize()) {
+                val w0 = (ratios.primarySplit * 0.66f).coerceIn(0.2f, 0.55f)
+                val w1 = ((1f - w0) * ratios.secondarySplit).coerceIn(0.2f, 0.55f)
+                val w2 = (1f - w0 - w1).coerceAtLeast(0.18f)
+                paneOrPlaceholder(0, Modifier.weight(w0).fillMaxWidth())
+                HorizontalSplitHandle(
+                    onDragDeltaPx = { dy ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dy, totalHeightPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                paneOrPlaceholder(1, Modifier.weight(w1).fillMaxWidth())
+                HorizontalSplitHandle(
+                    onDragDeltaPx = { dy ->
+                        onUpdateRatios(
+                            ratios.copy(secondarySplit = LayoutMath.applyDelta(ratios.secondarySplit, dy, totalHeightPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                paneOrPlaceholder(2, Modifier.weight(w2).fillMaxWidth())
+            }
+
+            WorkspaceLayoutMode.GRID_4 -> Column(Modifier.fillMaxSize()) {
+                Row(Modifier.weight(ratios.primarySplit).fillMaxWidth()) {
+                    paneOrPlaceholder(0, Modifier.weight(ratios.secondarySplit).fillMaxHeight())
+                    VerticalSplitHandle(
+                        onDragDeltaPx = { dx ->
+                            onUpdateRatios(
+                                ratios.copy(secondarySplit = LayoutMath.applyDelta(ratios.secondarySplit, dx, totalWidthPx)),
+                                false
+                            )
+                        },
+                        onDragEnd = { onUpdateRatios(ratios, true) }
+                    )
+                    paneOrPlaceholder(1, Modifier.weight(1f - ratios.secondarySplit).fillMaxHeight())
+                }
+                HorizontalSplitHandle(
+                    onDragDeltaPx = { dy ->
+                        onUpdateRatios(
+                            ratios.copy(primarySplit = LayoutMath.applyDelta(ratios.primarySplit, dy, totalHeightPx)),
+                            false
+                        )
+                    },
+                    onDragEnd = { onUpdateRatios(ratios, true) }
+                )
+                Row(Modifier.weight(1f - ratios.primarySplit).fillMaxWidth()) {
+                    paneOrPlaceholder(2, Modifier.weight(ratios.tertiarySplit).fillMaxHeight())
+                    VerticalSplitHandle(
+                        onDragDeltaPx = { dx ->
+                            onUpdateRatios(
+                                ratios.copy(tertiarySplit = LayoutMath.applyDelta(ratios.tertiarySplit, dx, totalWidthPx)),
+                                false
+                            )
+                        },
+                        onDragEnd = { onUpdateRatios(ratios, true) }
+                    )
+                    paneOrPlaceholder(3, Modifier.weight(1f - ratios.tertiarySplit).fillMaxHeight())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalSplitHandle(
+    onDragDeltaPx: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = onDragEnd,
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragDeltaPx(dragAmount.y)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(42.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(palette.dividerHandle)
+        )
+    }
+}
+
+@Composable
+private fun VerticalSplitHandle(
+    onDragDeltaPx: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(10.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = onDragEnd,
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragDeltaPx(dragAmount.x)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(42.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(palette.dividerHandle)
+        )
+    }
+}
+
+@Composable
+private fun EmptyWorkspaceOnboarding(
+    onQuickAdd: (PlatformSpec) -> Unit,
+    onBrowseDirectory: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    val featured = remember { PlatformCatalog.builtInPlatforms.take(6) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        PrismLogoMark(size = 76.dp)
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Prism Workspace",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Use multiple AI apps and separate accounts side-by-side in one clean Android workspace.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FeatureHighlightChip("Separate Logins", palette.success, Modifier.weight(1f))
+            FeatureHighlightChip("2–4× Split", palette.accent, Modifier.weight(1f))
+            FeatureHighlightChip("Saved Sessions", palette.warning, Modifier.weight(1f))
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Tap an app to open a window",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            featured.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { platform ->
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onQuickAdd(platform) },
+                            color = palette.surfaceCard,
+                            border = BorderStroke(1.dp, palette.border),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                PlatformBadge(
+                                    monogram = platform.monogram,
+                                    accentColorHex = platform.accentColorHex,
+                                    size = 38.dp,
+                                    cornerRadius = 11.dp,
+                                    platformId = platform.id
+                                )
+                                Text(
+                                    text = platform.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onBrowseDirectory,
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+            ) {
+                Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open App Directory")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureHighlightChip(text: String, color: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = color.copy(alpha = 0.1f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.8.dp, color.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = text,
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
+        )
+    }
+}
