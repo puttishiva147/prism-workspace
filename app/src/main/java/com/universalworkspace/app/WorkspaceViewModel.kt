@@ -1281,8 +1281,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     override fun onPermissionRequestCancelled(windowId: String) {
+        // WebView has already canceled the request; clear stale UI without responding twice.
         if (_permissionPrompt.value?.windowId == windowId) {
-            _permissionPrompt.value?.onDeny?.invoke()
             _permissionPrompt.value = null
         }
     }
