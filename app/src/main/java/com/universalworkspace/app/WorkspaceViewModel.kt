@@ -1280,6 +1280,13 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         _permissionPrompt.value = prompt
     }
 
+    override fun onPermissionRequestCancelled(windowId: String) {
+        if (_permissionPrompt.value?.windowId == windowId) {
+            _permissionPrompt.value?.onDeny?.invoke()
+            _permissionPrompt.value = null
+        }
+    }
+
     override fun onPopupRequested(request: WebPopupRequest) {
         _popupRequest.value = request
     }
