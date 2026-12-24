@@ -116,14 +116,19 @@ class MainActivity : ComponentActivity() {
 
                 // Runtime Android permission launcher for web Camera / Mic / Location requests
                 var pendingGrantAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                var pendingDenyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
                 val runtimePermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestMultiplePermissions()
                 ) { results ->
-                    val allGranted = results.values.isNotEmpty() && results.values.all { it }
-                    val action = pendingGrantAction
+                    val allGranted = results.isNotEmpty() && results.values.all { it }
+                    val grantAction = pendingGrantAction
+                    val denyAction = pendingDenyAction
                     pendingGrantAction = null
+                    pendingDenyAction = null
                     if (allGranted) {
-                        action?.invoke()
+                        grantAction?.invoke()
+                    } else {
+                        denyAction?.invoke()
                     }
                 }
 
@@ -298,6 +303,7 @@ class MainActivity : ComponentActivity() {
                                         prompt.onGrant()
                                     } else {
                                         pendingGrantAction = prompt.onGrant
+                                        pendingDenyAction = prompt.onDeny
                                         runtimePermissionLauncher.launch(androidPerms.toTypedArray())
                                     }
                                 }
