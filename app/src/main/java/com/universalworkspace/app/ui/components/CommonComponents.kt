@@ -502,56 +502,99 @@ fun RenameWindowDialog(
 @Composable
 fun CloseWindowDialog(
     window: WorkspaceWindow,
-    onConfirm: (wipeSessionData: Boolean) -> Unit,
+    onParkToHome: () -> Unit,
+    onDeletePermanently: (wipeSessionData: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = PrismTheme.palette
+    var showPermanentConfirm by remember { mutableStateOf(false) }
     var wipe by remember { mutableStateOf(true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = palette.surfaceElevated,
-        title = { Text("Close Window?", color = palette.textPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Close \"${window.displayLabel}\". Other windows and accounts will remain untouched.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { wipe = !wipe }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = wipe, onCheckedChange = { wipe = it })
-                    Spacer(Modifier.width(4.dp))
+    if (!showPermanentConfirm) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = palette.surfaceElevated,
+            title = { Text("Close Window?", color = palette.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Also erase this window's cookies & isolated session data",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textPrimary
+                        text = "Saving \"${window.shortcutDisplayName}\" to Home hides it from the active stage while keeping your login session, cookies, and shortcut completely intact.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary
                     )
+                    TextButton(
+                        onClick = { showPermanentConfirm = true },
+                        modifier = Modifier.align(Alignment.Start)
+                    ) {
+                        Text(
+                            text = "Remove account permanently…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.danger
+                        )
+                    }
                 }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onParkToHome()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) {
+                    Text("Save to Home (Keep Login)", color = palette.onAccent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onConfirm(wipe)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = palette.danger)
-            ) {
-                Text(if (wipe) "Close & Wipe" else "Close")
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = palette.surfaceElevated,
+            title = { Text("Remove Account Permanently?", color = palette.danger) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Permanently remove \"${window.shortcutDisplayName}\" from Prism and Home Shortcuts. All other accounts remain logged in and untouched.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { wipe = !wipe }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = wipe, onCheckedChange = { wipe = it })
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Also erase this account's cookies & isolated session data",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeletePermanently(wipe)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.danger)
+                ) {
+                    Text(if (wipe) "Remove & Wipe" else "Remove Shortcut")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermanentConfirm = false }) { Text("Back") }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

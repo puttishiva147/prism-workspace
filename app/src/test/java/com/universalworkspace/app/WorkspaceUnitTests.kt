@@ -189,4 +189,67 @@ class WorkspaceUnitTests {
         assertTrue(clamped.y <= 1f)
         assertEquals(4, WorkspaceLayoutMode.FREEFORM.paneCount)
     }
+
+    @Test
+    fun `persistent window defaults keep accounts saved to home and open in stage`() {
+        val w = WorkspaceWindow(
+            id = "w_persist",
+            title = "Claude",
+            accountLabel = "Account 1",
+            platformId = "claude",
+            initialUrl = "https://claude.ai",
+            currentUrl = "https://claude.ai",
+            profileName = WorkspaceWindow.generateIsolatedProfileName(),
+            sortOrder = 0,
+            isPinned = false,
+            accentColorHex = 0xFFFF5C28,
+            userAgentMode = UserAgentMode.DEFAULT,
+            customZoomPercent = 100,
+            createdAt = 100L,
+            lastActiveAt = 100L
+        )
+        assertFalse(w.hasSession)
+        assertTrue(w.isSavedToHome)
+        assertTrue(w.isOpenInStage)
+        assertEquals("Claude – Account 1", w.shortcutDisplayName)
+        assertEquals("Gemini", w.copy(title = "Gemini", accountLabel = "").shortcutDisplayName)
+    }
+
+    @Test
+    fun `home shortcuts sort pinned first then signed-in then most recently active`() {
+        fun sample(id: String, pinned: Boolean, signedIn: Boolean, lastActive: Long, order: Int) =
+            WorkspaceWindow(
+                id = id,
+                title = "App $id",
+                accountLabel = "Account",
+                platformId = "claude",
+                initialUrl = "https://claude.ai",
+                currentUrl = "https://claude.ai",
+                profileName = WorkspaceWindow.generateIsolatedProfileName(),
+                sortOrder = order,
+                isPinned = pinned,
+                accentColorHex = 0xFFFF5C28,
+                userAgentMode = UserAgentMode.DEFAULT,
+                customZoomPercent = 100,
+                createdAt = 1L,
+                lastActiveAt = lastActive,
+                hasSession = signedIn,
+                isSavedToHome = true,
+                isOpenInStage = false
+            )
+
+        val sorted = WorkspaceWindow.sortForHomeShortcuts(
+            listOf(
+                sample("idle_new", pinned = false, signedIn = false, lastActive = 900L, order = 0),
+                sample("signed_old", pinned = false, signedIn = true, lastActive = 200L, order = 1),
+                sample("signed_new", pinned = false, signedIn = true, lastActive = 800L, order = 2),
+                sample("pinned_idle", pinned = true, signedIn = false, lastActive = 100L, order = 3),
+                sample("pinned_signed", pinned = true, signedIn = true, lastActive = 50L, order = 4)
+            )
+        )
+        assertEquals(
+            listOf("pinned_signed", "pinned_idle", "signed_new", "signed_old", "idle_new"),
+            sorted.map { it.id }
+        )
+    }
 }

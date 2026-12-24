@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
@@ -87,6 +88,7 @@ fun WindowManagerScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = PrismTheme.palette
+    val context = androidx.compose.ui.platform.LocalContext.current
     var query by remember { mutableStateOf("") }
     var platformFilter by remember { mutableStateOf<String?>(null) }
     var renamingWindow by remember { mutableStateOf<WorkspaceWindow?>(null) }
@@ -135,6 +137,17 @@ fun WindowManagerScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = { viewModel.navigateTo(AppDestination.HOME) },
+                        modifier = Modifier.size(34.dp).padding(end = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Home Shortcuts",
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "PRISM / WINDOWS",
@@ -239,7 +252,7 @@ fun WindowManagerScreen(
                     itemsIndexed(filteredWindows, key = { _, w -> w.id }) { index, win ->
                         val runtime = state.runtimeMap[win.id]
                         val status = runtime?.status ?: WindowRuntimeStatus.IDLE
-                        val isActive = win.id == state.activeWindow?.id
+                        val isActive = win.id == state.activeWindow?.id && win.isOpenInStage
                         val isVisible = state.effectiveVisibleWindows.any { it.id == win.id }
                         val platform = PlatformCatalog.findById(win.platformId, state.customPlatforms)
                         val canReorder = platformFilter == null && query.isBlank()
@@ -284,6 +297,8 @@ fun WindowManagerScreen(
                             onMoveUp = { viewModel.moveWindow(win.id, -1) },
                             onMoveDown = { viewModel.moveWindow(win.id, 1) },
                             onTogglePin = { viewModel.togglePin(win) },
+                            onPinToPhoneHome = { viewModel.pinShortcutToPhoneHome(context, win) },
+                            onParkToHome = { viewModel.parkWindowToHome(win) },
                             onRename = { renamingWindow = win },
                             onDuplicate = { viewModel.duplicateWindowIsolated(win) },
                             onToggleUa = {
@@ -311,7 +326,8 @@ fun WindowManagerScreen(
     closingWindow?.let { win ->
         CloseWindowDialog(
             window = win,
-            onConfirm = { wipe -> viewModel.closeWindow(win, wipe) },
+            onParkToHome = { viewModel.parkWindowToHome(win) },
+            onDeletePermanently = { wipe -> viewModel.closeWindow(win, wipe) },
             onDismiss = { closingWindow = null }
         )
     }
@@ -338,6 +354,8 @@ private fun WindowManagerCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onTogglePin: () -> Unit,
+    onPinToPhoneHome: () -> Unit,
+    onParkToHome: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onToggleUa: () -> Unit,
@@ -345,7 +363,6 @@ private fun WindowManagerCard(
     onClose: () -> Unit
 ) {
     val palette = PrismTheme.palette
-    val accent = Color(window.accentColorHex)
     var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -439,11 +456,14 @@ private fun WindowManagerCard(
                         StatusDot(status = status, size = 6.dp)
                         Text(
                             text = when {
-                                isVisible -> "Visible in workspace"
+                                isVisible -> "Visible in stage"
+                                !window.isOpenInStage && window.hasSession -> "Saved · Signed in"
+                                !window.isOpenInStage -> "Saved on Home"
+                                window.hasSession -> "${status.label} · Signed in"
                                 else -> status.label
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.textTertiary
+                            color = if (window.hasSession) palette.success else palette.textTertiary
                         )
                         IsolationPill(
                             profileTag = "P:${window.shortProfileTag}",
@@ -481,6 +501,14 @@ private fun WindowManagerCard(
                             }
                         )
                         DropdownMenuItem(
+                            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.AddToHomeScreen, null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Pin Shortcut to Phone Home") },
+                            onClick = {
+                                menuExpanded = false
+                                onPinToPhoneHome()
+                            }
+                        )
+                        DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
                                     if (window.userAgentMode == UserAgentMode.DESKTOP) Icons.Rounded.Smartphone else Icons.Rounded.DesktopWindows,
@@ -506,7 +534,7 @@ private fun WindowManagerCard(
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.Close, null, tint = palette.danger, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Close Window", color = palette.danger) },
+                            text = { Text("Remove Account Permanently…", color = palette.danger) },
                             onClick = {
                                 menuExpanded = false
                                 onClose()
@@ -562,20 +590,39 @@ private fun WindowManagerCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onClose() },
-                        color = palette.danger.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "Close",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.danger,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                    if (window.isOpenInStage) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onParkToHome() },
+                            color = palette.surfaceCard,
+                            border = BorderStroke(0.8.dp, palette.borderStrong),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "Park",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpen() },
+                            color = palette.accentSoft,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "Restore",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accent,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }

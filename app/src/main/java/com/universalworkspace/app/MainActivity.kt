@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.AlertDialog
@@ -62,9 +62,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalworkspace.app.data.ThemeMode
+import com.universalworkspace.app.shortcuts.LauncherShortcutHelper
 import com.universalworkspace.app.ui.components.PopupWebViewDialog
 import com.universalworkspace.app.ui.screens.DirectoryScreen
 import com.universalworkspace.app.ui.screens.DownloadsScreen
+import com.universalworkspace.app.ui.screens.HomeShortcutsScreen
 import com.universalworkspace.app.ui.screens.SettingsScreen
 import com.universalworkspace.app.ui.screens.WindowManagerScreen
 import com.universalworkspace.app.ui.screens.WorkspaceScreen
@@ -76,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingShortcutIntent(intent)
         enableEdgeToEdge()
 
         setContent {
@@ -146,24 +149,27 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Smart Back navigation: sub-screen → Workspace → exit maximize → WebView history
+                // Smart Back navigation: sub-screen → Home → exit maximize → WebView history → Home
                 BackHandler(
-                    enabled = state.destination != AppDestination.WORKSPACE ||
+                    enabled = state.destination != AppDestination.HOME ||
                         state.maximizedPaneWindowId != null ||
-                        (state.activeWindow?.let { state.runtimeMap[it.id]?.canGoBack == true } == true)
+                        (state.destination == AppDestination.WORKSPACE &&
+                            state.activeWindow?.let { state.runtimeMap[it.id]?.canGoBack == true } == true)
                 ) {
                     when {
                         state.destination == AppDestination.DOWNLOADS -> viewModel.navigateTo(AppDestination.SETTINGS)
-                        state.destination != AppDestination.WORKSPACE -> viewModel.navigateTo(AppDestination.WORKSPACE)
-                        state.maximizedPaneWindowId != null -> {
+                        state.destination == AppDestination.WORKSPACE && state.maximizedPaneWindowId != null -> {
                             state.activeWindow?.let { viewModel.toggleMaximizePane(it.id) }
                         }
-                        else -> {
+                        state.destination == AppDestination.WORKSPACE -> {
                             val active = state.activeWindow
-                            if (active != null && !viewModel.goBack(active.id)) {
-                                finish()
+                            if (active != null && viewModel.goBack(active.id)) {
+                                // Handled inside WebView history
+                            } else {
+                                viewModel.navigateTo(AppDestination.HOME)
                             }
                         }
+                        else -> viewModel.navigateTo(AppDestination.HOME)
                     }
                 }
 
@@ -186,7 +192,7 @@ class MainActivity : ComponentActivity() {
                             if (showNavChrome && !isWideLayout) {
                                 PrismCommandBar(
                                     current = state.destination,
-                                    windowCount = state.windows.size,
+                                    savedCount = state.savedHomeWindows.size,
                                     onNavigate = { viewModel.navigateTo(it) }
                                 )
                             }
@@ -200,13 +206,17 @@ class MainActivity : ComponentActivity() {
                             if (showNavChrome && isWideLayout) {
                                 PrismVerticalRail(
                                     current = state.destination,
-                                    windowCount = state.windows.size,
+                                    savedCount = state.savedHomeWindows.size,
                                     onNavigate = { viewModel.navigateTo(it) }
                                 )
                             }
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 Crossfade(targetState = state.destination, label = "prism_nav") { dest ->
                                     when (dest) {
+                                        AppDestination.HOME -> HomeShortcutsScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
                                         AppDestination.WORKSPACE -> WorkspaceScreen(
                                             state = state,
                                             viewModel = viewModel,
@@ -314,6 +324,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShortcutIntent(intent)
+    }
+
+    private fun handleIncomingShortcutIntent(intent: Intent?) {
+        if (intent?.action == LauncherShortcutHelper.ACTION_OPEN_WINDOW) {
+            val windowId = intent.getStringExtra(LauncherShortcutHelper.EXTRA_WINDOW_ID)
+            viewModel.handleShortcutLaunch(windowId)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         viewModel.onHostPause()
@@ -337,7 +360,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PrismCommandBar(
     current: AppDestination,
-    windowCount: Int,
+    savedCount: Int,
     onNavigate: (AppDestination) -> Unit
 ) {
     val palette = PrismTheme.palette
@@ -360,21 +383,21 @@ private fun PrismCommandBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CommandTab(
-                label = "STAGE",
+                label = "HOME",
                 code = "01",
+                icon = Icons.Rounded.GridView,
+                selected = current == AppDestination.HOME || current == AppDestination.MANAGER,
+                badge = if (savedCount > 0) savedCount.toString().padStart(2, '0') else null,
+                onClick = { onNavigate(AppDestination.HOME) },
+                modifier = Modifier.weight(1f)
+            )
+            CommandTab(
+                label = "STAGE",
+                code = "02",
                 icon = Icons.Rounded.SpaceDashboard,
                 selected = current == AppDestination.WORKSPACE,
                 badge = null,
                 onClick = { onNavigate(AppDestination.WORKSPACE) },
-                modifier = Modifier.weight(1f)
-            )
-            CommandTab(
-                label = "WINDOWS",
-                code = "02",
-                icon = Icons.Rounded.Layers,
-                selected = current == AppDestination.MANAGER,
-                badge = if (windowCount > 0) windowCount.toString().padStart(2, '0') else null,
-                onClick = { onNavigate(AppDestination.MANAGER) },
                 modifier = Modifier.weight(1f)
             )
             CommandTab(
@@ -402,7 +425,7 @@ private fun PrismCommandBar(
 @Composable
 private fun PrismVerticalRail(
     current: AppDestination,
-    windowCount: Int,
+    savedCount: Int,
     onNavigate: (AppDestination) -> Unit
 ) {
     val palette = PrismTheme.palette
@@ -417,7 +440,7 @@ private fun PrismVerticalRail(
         ) {
             com.universalworkspace.app.ui.components.PrismLogoMark(
                 size = 34.dp,
-                modifier = Modifier.clickable { onNavigate(AppDestination.WORKSPACE) }
+                modifier = Modifier.clickable { onNavigate(AppDestination.HOME) }
             )
             Box(
                 modifier = Modifier
@@ -426,18 +449,18 @@ private fun PrismVerticalRail(
                     .background(palette.borderStrong)
             )
             RailTab(
+                label = "HOME",
+                icon = Icons.Rounded.GridView,
+                selected = current == AppDestination.HOME || current == AppDestination.MANAGER,
+                badge = if (savedCount > 0) savedCount.toString().padStart(2, '0') else null,
+                onClick = { onNavigate(AppDestination.HOME) }
+            )
+            RailTab(
                 label = "STAGE",
                 icon = Icons.Rounded.SpaceDashboard,
                 selected = current == AppDestination.WORKSPACE,
                 badge = null,
                 onClick = { onNavigate(AppDestination.WORKSPACE) }
-            )
-            RailTab(
-                label = "WINS",
-                icon = Icons.Rounded.Layers,
-                selected = current == AppDestination.MANAGER,
-                badge = if (windowCount > 0) windowCount.toString().padStart(2, '0') else null,
-                onClick = { onNavigate(AppDestination.MANAGER) }
             )
             RailTab(
                 label = "INDEX",

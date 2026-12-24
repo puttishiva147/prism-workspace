@@ -32,6 +32,8 @@ import com.universalworkspace.app.data.WorkspaceLayoutMode
 import com.universalworkspace.app.data.WorkspaceWindow
 import com.universalworkspace.app.session.IsolationAuditResult
 import com.universalworkspace.app.session.IsolationCapabilities
+import com.universalworkspace.app.shortcuts.LauncherShortcutHelper
+import com.universalworkspace.app.shortcuts.PinShortcutResult
 import com.universalworkspace.app.webview.PoolMetrics
 import com.universalworkspace.app.webview.WebPermissionPrompt
 import com.universalworkspace.app.webview.WebPopupRequest
@@ -52,6 +54,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 enum class AppDestination {
+    HOME,
     WORKSPACE,
     MANAGER,
     DIRECTORY,
@@ -66,7 +69,7 @@ data class PendingFileChooser(
 )
 
 data class WorkspaceUiState(
-    val destination: AppDestination = AppDestination.WORKSPACE,
+    val destination: AppDestination = AppDestination.HOME,
     val windows: List<WorkspaceWindow> = emptyList(),
     val customPlatforms: List<PlatformSpec> = emptyList(),
     val downloads: List<DownloadRecordEntity> = emptyList(),
@@ -86,27 +89,36 @@ data class WorkspaceUiState(
     val allPlatforms: List<PlatformSpec>
         get() = PlatformCatalog.builtInPlatforms + customPlatforms
 
+    val savedHomeWindows: List<WorkspaceWindow>
+        get() = WorkspaceWindow.sortForHomeShortcuts(windows.filter { it.isSavedToHome })
+
+    val openStageWindows: List<WorkspaceWindow>
+        get() = windows.filter { it.isOpenInStage }
+
     val activeWindow: WorkspaceWindow?
-        get() = windows.firstOrNull { it.id == activeWindowId } ?: windows.firstOrNull()
+        get() = openStageWindows.firstOrNull { it.id == activeWindowId }
+            ?: openStageWindows.firstOrNull()
+            ?: windows.firstOrNull { it.id == activeWindowId }
 
     val effectiveVisibleWindows: List<WorkspaceWindow>
         get() {
-            if (windows.isEmpty()) return emptyList()
+            val stage = openStageWindows
+            if (stage.isEmpty()) return emptyList()
             maximizedPaneWindowId?.let { maxId ->
-                windows.firstOrNull { it.id == maxId }?.let { return listOf(it) }
+                stage.firstOrNull { it.id == maxId }?.let { return listOf(it) }
             }
             if (preferences.currentLayout == WorkspaceLayoutMode.FREEFORM) {
-                return windows.filter { !(freeformBounds[it.id]?.isMinimized ?: false) }
+                return stage.filter { !(freeformBounds[it.id]?.isMinimized ?: false) }
             }
             val count = preferences.currentLayout.paneCount
             if (count <= 1) {
-                return listOfNotNull(activeWindow)
+                return listOfNotNull(activeWindow?.takeIf { it.isOpenInStage } ?: stage.firstOrNull())
             }
             val chosen = splitWindowIds
-                .mapNotNull { id -> windows.firstOrNull { it.id == id } }
+                .mapNotNull { id -> stage.firstOrNull { it.id == id } }
                 .distinctBy { it.id }
                 .toMutableList()
-            for (win in windows) {
+            for (win in stage) {
                 if (chosen.size >= count) break
                 if (chosen.none { it.id == win.id }) {
                     chosen.add(win)
@@ -123,7 +135,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     val profileManager = app.profileManager
     val webViewPool = app.webViewPool
 
-    private val _destination = MutableStateFlow(AppDestination.WORKSPACE)
+    private val _destination = MutableStateFlow(AppDestination.HOME)
+    private var pendingShortcutWindowId: String? = null
     private val _activeWindowId = MutableStateFlow<String?>(null)
     private val _splitWindowIds = MutableStateFlow<List<String>>(emptyList())
     private val _ratios = MutableStateFlow(SplitLayoutRatios())
@@ -230,13 +243,29 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             val existing = withContext(Dispatchers.IO) { repository.getAllWindows() }
             if (prefs.restoreWindowsOnLaunch) {
                 _activeWindowId.value = prefs.activeWindowId?.takeIf { id -> existing.any { it.id == id } }
+                    ?: existing.firstOrNull { it.isOpenInStage }?.id
                     ?: existing.firstOrNull()?.id
                 _splitWindowIds.value = prefs.splitWindowIds.filter { id -> existing.any { it.id == id } }
             } else {
-                // Respect user setting: start fresh layout while preserving saved account profiles if they reopen.
+                // Respect user setting: reset layout while preserving all saved accounts & sessions.
                 prefsRepo.setCurrentLayout(prefs.defaultLayout)
-                _activeWindowId.value = existing.firstOrNull()?.id
+                _activeWindowId.value = existing.firstOrNull { it.isOpenInStage }?.id
+                    ?: existing.firstOrNull()?.id
                 _splitWindowIds.value = emptyList()
+            }
+
+            withContext(Dispatchers.Default) {
+                LauncherShortcutHelper.syncDynamicShortcuts(app, existing)
+            }
+
+            val shortcutTarget = pendingShortcutWindowId
+            pendingShortcutWindowId = null
+            if (!shortcutTarget.isNullOrBlank() && existing.any { it.id == shortcutTarget }) {
+                openFromShortcut(shortcutTarget)
+            } else if (prefs.openHomeOnLaunch && existing.isNotEmpty()) {
+                _destination.value = AppDestination.HOME
+            } else {
+                _destination.value = AppDestination.WORKSPACE
             }
 
             refreshCapabilitiesAndMetrics()
@@ -244,9 +273,31 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun handleShortcutLaunch(windowId: String?) {
+        if (windowId.isNullOrBlank()) return
+        if (!_initialized.value) {
+            pendingShortcutWindowId = windowId
+            return
+        }
+        openFromShortcut(windowId)
+    }
+
+    fun openFromShortcut(windowId: String) {
+        viewModelScope.launch {
+            val target = latestWindows.value.firstOrNull { it.id == windowId }
+                ?: withContext(Dispatchers.IO) { repository.getAllWindows().firstOrNull { it.id == windowId } }
+            if (target == null) {
+                _toastMessage.tryEmit("That saved account shortcut is no longer available.")
+                _destination.value = AppDestination.HOME
+                return@launch
+            }
+            restoreWindowFromHome(target)
+        }
+    }
+
     fun navigateTo(destination: AppDestination) {
         _destination.value = destination
-        if (destination == AppDestination.SETTINGS || destination == AppDestination.MANAGER) {
+        if (destination == AppDestination.SETTINGS || destination == AppDestination.MANAGER || destination == AppDestination.HOME) {
             refreshCapabilitiesAndMetrics()
         }
     }
@@ -317,11 +368,15 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                     userAgentMode = userAgentMode
                 )
             }
+            withContext(Dispatchers.Default) {
+                val updated = withContext(Dispatchers.IO) { repository.getAllWindows() }
+                LauncherShortcutHelper.syncDynamicShortcuts(app, updated)
+            }
             if (openImmediately) {
                 selectWindow(created.id)
                 _destination.value = AppDestination.WORKSPACE
             }
-            _toastMessage.tryEmit("Created isolated window: ${created.displayLabel}")
+            _toastMessage.tryEmit("Created & saved isolated shortcut: ${created.shortcutDisplayName}")
             refreshCapabilitiesAndMetrics()
         }
     }
@@ -330,6 +385,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val clone = withContext(Dispatchers.IO) {
                 repository.duplicateWindowIsolated(source)
+            }
+            withContext(Dispatchers.Default) {
+                val updated = withContext(Dispatchers.IO) { repository.getAllWindows() }
+                LauncherShortcutHelper.syncDynamicShortcuts(app, updated)
             }
             selectWindow(clone.id)
             _toastMessage.tryEmit("Duplicated as new isolated session (${clone.shortProfileTag})")
@@ -350,27 +409,89 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openWindowFromManager(windowId: String) {
-        val currentLayout = latestPreferences.value.currentLayout
-        if (currentLayout.paneCount > 1) {
-            val existing = _splitWindowIds.value.toMutableList()
-            if (windowId !in existing) {
-                if (existing.size >= currentLayout.paneCount) {
-                    existing[0] = windowId
-                } else {
-                    existing.add(0, windowId)
-                }
-                setSplitWindows(existing)
-            }
+        val window = latestWindows.value.firstOrNull { it.id == windowId }
+        if (window != null) {
+            restoreWindowFromHome(window)
+        } else {
+            selectWindow(windowId)
+            _destination.value = AppDestination.WORKSPACE
         }
-        selectWindow(windowId)
-        _destination.value = AppDestination.WORKSPACE
+    }
+
+    /**
+     * One-tap restore from Home Shortcuts or Android launcher shortcut:
+     * marks the window open in Stage (without altering cookies/profile) and displays it live.
+     */
+    fun restoreWindowFromHome(window: WorkspaceWindow) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.restoreWindowFromHome(window.id)
+            }
+            val currentLayout = latestPreferences.value.currentLayout
+            if (currentLayout.paneCount > 1) {
+                val existing = _splitWindowIds.value.toMutableList()
+                if (window.id !in existing) {
+                    if (existing.size >= currentLayout.paneCount) {
+                        existing[0] = window.id
+                    } else {
+                        existing.add(0, window.id)
+                    }
+                    setSplitWindows(existing)
+                }
+            }
+            selectWindow(window.id)
+            _destination.value = AppDestination.WORKSPACE
+        }
+    }
+
+    /**
+     * Safely parks a window back to the Home Shortcuts screen:
+     * flushes cookies, saves navigation snapshot, sleeps WebView, and hides it from Stage
+     * while KEEPING its isolated Chromium profile, cookies, and shortcut card intact.
+     */
+    fun parkWindowToHome(window: WorkspaceWindow) {
+        viewModelScope.launch(Dispatchers.Main) {
+            profileManager.flushProfileCookies(window.profileName)
+            webViewPool.saveAndSleepWindow(window.id, latestPreferences.value.restoreNavigationState)
+            withContext(Dispatchers.IO) {
+                repository.parkWindowToHome(window.id)
+            }
+            if (_maximizedPaneWindowId.value == window.id) {
+                _maximizedPaneWindowId.value = null
+            }
+            val remainingOpen = latestWindows.value.filter { it.id != window.id && it.isOpenInStage }
+            if (_activeWindowId.value == window.id) {
+                _activeWindowId.value = remainingOpen.firstOrNull()?.id
+                prefsRepo.setActiveWindowId(_activeWindowId.value)
+            }
+            setSplitWindows(_splitWindowIds.value.filter { it != window.id })
+            if (remainingOpen.isEmpty() && _destination.value == AppDestination.WORKSPACE) {
+                _destination.value = AppDestination.HOME
+            }
+            _toastMessage.tryEmit("Saved ${window.shortcutDisplayName} to Home. Login session preserved.")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun pinShortcutToPhoneHome(context: Context, window: WorkspaceWindow) {
+        val monogram = PlatformCatalog.findById(window.platformId, uiState.value.customPlatforms)?.monogram
+            ?: PlatformCatalog.monogramForName(window.title)
+        when (LauncherShortcutHelper.requestPinAccountShortcut(context, window, monogram)) {
+            PinShortcutResult.REQUESTED ->
+                _toastMessage.tryEmit("Shortcut prompt sent for ${window.shortcutDisplayName}")
+            PinShortcutResult.UNSUPPORTED ->
+                _toastMessage.tryEmit("Your launcher doesn't support pinned shortcuts. Access saved accounts inside Prism Home.")
+            PinShortcutResult.FAILED ->
+                _toastMessage.tryEmit("Could not pin shortcut right now.")
+        }
     }
 
     fun assignWindowToPane(paneIndex: Int, windowId: String) {
         val count = latestPreferences.value.currentLayout.paneCount
         val current = uiState.value.effectiveVisibleWindows.map { it.id }.toMutableList()
+        val stageWindows = latestWindows.value.filter { it.isOpenInStage }
         while (current.size < count) {
-            val next = latestWindows.value.firstOrNull { it.id !in current }?.id ?: break
+            val next = stageWindows.firstOrNull { it.id !in current }?.id ?: break
             current.add(next)
         }
         if (paneIndex in current.indices) {
@@ -398,7 +519,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setLayoutMode(mode: WorkspaceLayoutMode) {
         _maximizedPaneWindowId.value = null
-        val currentWindows = latestWindows.value
+        val currentWindows = latestWindows.value.filter { it.isOpenInStage }
         val desired = _splitWindowIds.value.filter { id -> currentWindows.any { it.id == id } }.toMutableList()
         _activeWindowId.value?.let { activeId ->
             if (activeId !in desired && currentWindows.any { it.id == activeId }) {
@@ -576,7 +697,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun swipeRelativeWindow(delta: Int) {
-        val list = latestWindows.value
+        val list = latestWindows.value.filter { it.isOpenInStage }
         if (list.size < 2) return
         val currentIdx = list.indexOfFirst { it.id == _activeWindowId.value }.coerceAtLeast(0)
         val nextIdx = (currentIdx + delta).coerceIn(0, list.lastIndex)
@@ -650,6 +771,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch(Dispatchers.Main) {
             webViewPool.clearLiveViewHistoryAndCache(window.id)
             val cleared = profileManager.clearSingleProfileData(window.profileName)
+            withContext(Dispatchers.IO) {
+                repository.setHasSession(window.id, false)
+            }
             _runtimeMap.update { map ->
                 map + (window.id to WindowRuntimeInfo(status = WindowRuntimeStatus.VISIBLE))
             }
@@ -671,16 +795,21 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                 // Phase 1: wipe cookies/storage immediately in this isolated profile.
                 profileManager.clearSingleProfileData(window.profileName)
             }
-            withContext(Dispatchers.IO) {
+            val remainingAll = withContext(Dispatchers.IO) {
                 repository.deleteWindow(window.id)
                 if (wipeSessionData) {
                     // Phase 2: queue Chromium profile directory deletion for next cold start.
                     repository.enqueueProfileDeletion(window.profileName)
                 }
+                repository.getAllWindows()
             }
-            val remaining = latestWindows.value.filter { it.id != window.id }
+            withContext(Dispatchers.Default) {
+                LauncherShortcutHelper.removeDynamicShortcut(app, window.id)
+                LauncherShortcutHelper.syncDynamicShortcuts(app, remainingAll)
+            }
+            val remainingOpen = remainingAll.filter { it.isOpenInStage }
             if (_activeWindowId.value == window.id) {
-                _activeWindowId.value = remaining.firstOrNull()?.id
+                _activeWindowId.value = remainingOpen.firstOrNull()?.id ?: remainingAll.firstOrNull()?.id
                 prefsRepo.setActiveWindowId(_activeWindowId.value)
             }
             if (_maximizedPaneWindowId.value == window.id) {
@@ -688,9 +817,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             }
             setSplitWindows(_splitWindowIds.value.filter { it != window.id })
             _runtimeMap.update { it - window.id }
+            if (remainingAll.isEmpty() || (remainingOpen.isEmpty() && _destination.value == AppDestination.WORKSPACE)) {
+                _destination.value = AppDestination.HOME
+            }
             _toastMessage.tryEmit(
-                if (wipeSessionData) "Closed & wiped ${window.displayLabel}"
-                else "Closed ${window.displayLabel}"
+                if (wipeSessionData) "Removed ${window.shortcutDisplayName} & wiped session data"
+                else "Removed ${window.shortcutDisplayName}"
             )
             refreshCapabilitiesAndMetrics()
         }
@@ -698,6 +830,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun sleepHiddenWindowsNow() {
         viewModelScope.launch(Dispatchers.Main) {
+            profileManager.flushAllProfileCookies(latestWindows.value)
             val evicted = webViewPool.sleepAllHidden(latestPreferences.value.restoreNavigationState)
             _toastMessage.tryEmit("Saved & slept ${evicted.size} background window(s). Sessions remain logged in.")
             refreshCapabilitiesAndMetrics()
@@ -750,6 +883,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setRestoreWindows(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) { prefsRepo.setRestoreWindows(enabled) }
+    }
+
+    fun setOpenHomeOnLaunch(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { prefsRepo.setOpenHomeOnLaunch(enabled) }
     }
 
     fun setRestoreNavigationState(enabled: Boolean) {
@@ -824,6 +961,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onHostPause() {
+        // Persist every isolated cookie jar to disk BEFORE Android may pause/kill the process.
+        // Never deletes windows or signs out accounts!
+        profileManager.flushAllProfileCookies(latestWindows.value)
         webViewPool.pauseAll()
     }
 
@@ -872,6 +1012,23 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                 canGoBack = canGoBack,
                 canGoForward = canGoForward
             ))
+        }
+        val window = latestWindows.value.firstOrNull { it.id == windowId }
+        if (window != null) {
+            // Immediately commit session cookies to disk (never logs or inspects cookie values).
+            profileManager.flushProfileCookies(window.profileName)
+            val hasCookies = url.startsWith("https://") &&
+                profileManager.hasStoredCookies(window.profileName, url)
+            if (hasCookies && (!window.hasSession || !window.isSavedToHome)) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.setHasSession(windowId, true)
+                    repository.setSavedToHome(windowId, true)
+                    val refreshed = repository.getAllWindows()
+                    withContext(Dispatchers.Default) {
+                        LauncherShortcutHelper.syncDynamicShortcuts(app, refreshed)
+                    }
+                }
+            }
         }
         if (url.startsWith("https://")) {
             viewModelScope.launch(Dispatchers.IO) {

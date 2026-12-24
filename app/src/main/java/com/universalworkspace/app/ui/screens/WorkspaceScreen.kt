@@ -175,9 +175,10 @@ fun WorkspaceScreen(
         }
 
         // Slim swipeable window indicator strip (always shows live/sleeping states & lets users switch effortlessly)
-        if (state.windows.isNotEmpty() && state.preferences.showWindowIndicatorStrip) {
+        val stageWindows = state.openStageWindows
+        if (stageWindows.isNotEmpty() && state.preferences.showWindowIndicatorStrip) {
             WindowIndicatorStrip(
-                windows = state.windows,
+                windows = stageWindows,
                 activeWindowId = activeWindow?.id,
                 visibleWindowIds = state.effectiveVisibleWindows.map { it.id }.toSet(),
                 runtimeMap = state.runtimeMap,
@@ -199,9 +200,39 @@ fun WorkspaceScreen(
                     onQuickAdd = { platform -> pendingCreatePlatform = platform },
                     onBrowseDirectory = { viewModel.navigateTo(AppDestination.DIRECTORY) }
                 )
+            } else if (stageWindows.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(28.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PrismLogoMark(size = 44.dp)
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "${state.savedHomeWindows.size} Saved Account(s) Ready",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "All your sessions and logins are safely preserved on Home. Tap a shortcut to restore it live.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { viewModel.navigateTo(AppDestination.HOME) },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
+                    ) {
+                        Text("OPEN SAVED SHORTCUTS", style = com.universalworkspace.app.ui.theme.PrismType.monoMicro, color = palette.onAccent)
+                    }
+                }
             } else if (state.preferences.currentLayout == WorkspaceLayoutMode.SINGLE || state.maximizedPaneWindowId != null) {
                 SingleWindowWorkspace(
-                    state = state,
+                    state = state.copy(windows = stageWindows),
                     viewModel = viewModel,
                     darkModePreferred = darkModePreferred,
                     multiProfileSupported = multiProfileSupported,
@@ -209,7 +240,7 @@ fun WorkspaceScreen(
                 )
             } else if (state.preferences.currentLayout == WorkspaceLayoutMode.FREEFORM) {
                 FreeformWorkspaceView(
-                    windows = state.windows,
+                    windows = stageWindows,
                     boundsMap = state.freeformBounds,
                     activeWindowId = activeWindow?.id,
                     runtimeMap = state.runtimeMap,
@@ -220,7 +251,7 @@ fun WorkspaceScreen(
             } else {
                 SplitWorkspaceContent(
                     visibleWindows = state.effectiveVisibleWindows,
-                    allWindows = state.windows,
+                    allWindows = stageWindows,
                     layoutMode = state.preferences.currentLayout,
                     ratios = state.ratios,
                     activeWindowId = activeWindow?.id,

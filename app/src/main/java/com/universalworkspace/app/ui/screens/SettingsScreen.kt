@@ -299,6 +299,12 @@ fun SettingsScreen(
                         }
                     }
                     ToggleRow(
+                        title = "Open Home Shortcuts on Launch",
+                        subtitle = "Show your saved AI account cards immediately on reopen for one-tap restoration. Closing the app never deletes accounts.",
+                        checked = prefs.openHomeOnLaunch,
+                        onCheckedChange = { viewModel.setOpenHomeOnLaunch(it) }
+                    )
+                    ToggleRow(
                         title = "Restore Windows on Launch",
                         subtitle = "Reopen your saved workspace layout and window order after restart.",
                         checked = prefs.restoreWindowsOnLaunch,
@@ -306,7 +312,7 @@ fun SettingsScreen(
                     )
                     ToggleRow(
                         title = "Preserve Navigation History",
-                        subtitle = "Save compact WebView state snapshots when windows sleep.",
+                        subtitle = "Save compact WebView state snapshots when windows sleep or park to Home.",
                         checked = prefs.restoreNavigationState,
                         onCheckedChange = { viewModel.setRestoreNavigationState(it) }
                     )
@@ -481,7 +487,7 @@ fun SettingsScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Version 2.0.0 · Anodized Instrument Edition",
+                                text = "Version 2.1.0 · Persistent Shortcuts Edition",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )

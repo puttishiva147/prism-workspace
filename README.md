@@ -48,13 +48,22 @@ Preloaded AI & productivity workspaces (plus custom HTTPS apps):
 - **Productivity:** Notion, GitHub, Linear, Slack Web, Figma, Wikipedia
 - **Custom Apps:** Add **any** HTTPS website URL with custom name, category, and accent color. No arbitrary window or account limit is imposed in code.
 
-### 5. Lifecycle, Memory & Restoration
+### 5. Persistent AI Windows & Home Screen Shortcuts *(v2.1.0)*
+- **Never deletes signed-in windows on exit:** Closing Prism, pausing the app, or rebooting your phone never signs out accounts or deletes saved windows.
+- **Automatic Home Screen shortcut cards:** Every created and signed-in AI account (e.g., `Claude – Account 1`, `ChatGPT – Account 2`, `Gemini – Account 1`) stays pinned on the **Home** screen with its status (`SIGNED IN`, `WARM`, `OPEN`, `SAVED`), isolated profile tag (`P·XXXXXX`), and last-active timestamp.
+- **One-tap restoration:** Reopening Prism lands on **Home** by default (configurable in *System → Open Home Shortcuts on Launch*). Tapping any card restores that account's isolated window and session immediately.
+- **Real Android launcher shortcuts:** Syncs dynamic app-icon shortcuts (`ShortcutManagerCompat`) and lets users pin individual account shortcut icons directly onto their phone's home screen with custom Anodized Instrument iconography.
+- **Immediate cookie flushing:** Calls `profile.cookieManager.flush()` on page finish, window park, and `onPause()` so persistent auth cookies are committed to disk before Android kills the process.
+- **Safe Park vs. Explicit Permanent Removal:** Closing a window defaults to **Save to Home (Keep Login)**; permanent deletion requires an explicit secondary confirmation dialog.
+- **Non-destructive Room Migration (`MIGRATION_1_2`):** Existing `v1` / `v2.0.0` installations upgrade cleanly without wiping any saved windows or sessions.
+
+### 6. Lifecycle, Memory & Restoration
 - **Live `WebViewPool`:** Detaches and reparents live `WebView` instances across Single / Split / Maximize / Overview transitions with **no unnecessary reloads**.
 - **Adaptive Memory Management:** Reads device RAM via `ActivityManager.MemoryInfo` and gracefully saves & sleeps least-recently-used *hidden* background windows under memory pressure (`onTrimMemory` or user-selected budget) while keeping their isolated login cookies intact on disk.
 - **Atomic State Persistence:** Serializes compact WebView navigation state via `WebViewCompat.saveState()` (512 KB cap per window) into internal `filesDir/window_states/` with temp-file atomic rename.
-- **Metadata & Settings:** Stored in Room (`workspace_windows`, `custom_platforms`, `pending_profile_deletions`, `download_records`) and Jetpack DataStore Preferences.
+- **Metadata & Settings:** Stored in Room v2 (`workspace_windows`, `custom_platforms`, `pending_profile_deletions`, `download_records`) and Jetpack DataStore Preferences.
 
-### 6. Compatibility, Privacy & Security
+### 7. Compatibility, Privacy & Security
 - **File uploads:** Wired via `onShowFileChooser` + `ActivityResultContracts.StartActivityForResult`.
 - **Authenticated downloads:** Uses `DownloadManager` with cookies read **exclusively** from the originating window's `profile.cookieManager.getCookie(url)`.
 - **Same-profile popups (`window.open` / `target="_blank"`):** Opens a child dialog `WebView` bound to the **exact same `profileName`** as its opener.
@@ -73,39 +82,45 @@ universal-workspace/
 ├── app/
 │   ├── build.gradle.kts
 │   ├── proguard-rules.pro
+│   ├── schemas/                             # Exported Room schemas (1.json, 2.json)
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── res/
 │       │   └── java/com/universalworkspace/app/
 │       │       ├── PrismApplication.kt        # DI + startup deferred profile deletion
-│       │       ├── MainActivity.kt            # Compose host, file chooser, permissions, back stack
-│       │       ├── WorkspaceViewModel.kt      # State orchestration, downloads, WebView callbacks
+│       │       ├── MainActivity.kt            # Compose host, shortcut intents, responsive nav
+│       │       ├── WorkspaceViewModel.kt      # State orchestration, cookie flush, shortcuts
 │       │       ├── data/
-│       │       │   ├── Models.kt              # Domain models, LayoutMath, UrlUtils, profile ID gen
+│       │       │   ├── Models.kt              # Domain models, LayoutMath, UrlUtils, FreeformBounds
 │       │       │   ├── PlatformCatalog.kt     # Built-in AI & productivity web apps
-│       │       │   ├── WorkspaceDatabase.kt   # Room entities, DAOs, DB
+│       │       │   ├── WorkspaceDatabase.kt   # Room v2 + MIGRATION_1_2
 │       │       │   ├── AppPreferencesRepository.kt # DataStore settings & layout state
-│       │       │   └── WorkspaceRepository.kt # CRUD, ordering, isolated duplication
+│       │       │   └── WorkspaceRepository.kt # CRUD, park/restore, isolated duplication
 │       │       ├── session/
-│       │       │   ├── ProfileManager.kt      # AndroidX WebKit ProfileStore & isolation audit
+│       │       │   ├── ProfileManager.kt      # AndroidX WebKit ProfileStore, flush & audit
 │       │       │   └── WindowStateStore.kt    # Atomic internal state snapshots
+│       │       ├── shortcuts/
+│       │       │   └── LauncherShortcutHelper.kt # Dynamic & pinned Android home shortcuts
 │       │       ├── webview/
 │       │       │   ├── WebViewPool.kt         # LRU live WebView pool & onTrimMemory handler
 │       │       │   └── WorkspaceWebClients.kt # WebViewClient & WebChromeClient
 │       │       └── ui/
-│       │           ├── theme/Theme.kt         # Obsidian Dark & Daylight Light themes
+│       │           ├── theme/Theme.kt         # Anodized Instrument (Obsidian + Vermilion)
 │       │           ├── components/
+│       │           │   ├── PlatformLogo.kt    # Optical-prism mark, STG badge, platform tiles
 │       │           │   ├── CommonComponents.kt
 │       │           │   └── WebWindowPane.kt
 │       │           └── screens/
+│       │               ├── HomeShortcutsScreen.kt # Persistent AI account shortcuts grid
 │       │               ├── WorkspaceScreen.kt
+│       │               ├── FreeformWorkspaceView.kt
 │       │               ├── WindowManagerScreen.kt
 │       │               ├── DirectoryScreen.kt
 │       │               └── SettingsScreen.kt
 │       └── test/
 │           └── java/com/universalworkspace/app/
-│               └── WorkspaceUnitTests.kt      # Unit tests for isolation, URL safety, math, budgets
+│               └── WorkspaceUnitTests.kt      # Unit tests for isolation, URL safety, math, shortcuts
 ├── gradle/libs.versions.toml
 ├── build.gradle.kts
 └── settings.gradle.kts

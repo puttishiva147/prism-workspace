@@ -35,7 +35,8 @@ data class AppPreferences(
     val secondaryRatio: Float = 0.5f,
     val tertiaryRatio: Float = 0.5f,
     val freeformBoundsRaw: String = "",
-    val privacyNoticeAccepted: Boolean = false
+    val privacyNoticeAccepted: Boolean = false,
+    val openHomeOnLaunch: Boolean = true
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -60,6 +61,7 @@ class AppPreferencesRepository(private val context: Context) {
         val TERTIARY_RATIO = floatPreferencesKey("tertiary_ratio")
         val FREEFORM_BOUNDS = stringPreferencesKey("freeform_bounds_v1")
         val PRIVACY_ACCEPTED = booleanPreferencesKey("privacy_notice_accepted")
+        val OPEN_HOME_ON_LAUNCH = booleanPreferencesKey("open_home_on_launch")
     }
 
     val preferences: Flow<AppPreferences> = context.prismDataStore.data.map { prefs ->
@@ -86,7 +88,8 @@ class AppPreferencesRepository(private val context: Context) {
             secondaryRatio = LayoutMath.clampRatio(prefs[Keys.SECONDARY_RATIO] ?: 0.5f),
             tertiaryRatio = LayoutMath.clampRatio(prefs[Keys.TERTIARY_RATIO] ?: 0.5f),
             freeformBoundsRaw = prefs[Keys.FREEFORM_BOUNDS].orEmpty(),
-            privacyNoticeAccepted = prefs[Keys.PRIVACY_ACCEPTED] ?: false
+            privacyNoticeAccepted = prefs[Keys.PRIVACY_ACCEPTED] ?: false,
+            openHomeOnLaunch = prefs[Keys.OPEN_HOME_ON_LAUNCH] ?: true
         )
     }
 
@@ -165,6 +168,10 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun acceptPrivacyNotice() {
         context.prismDataStore.edit { it[Keys.PRIVACY_ACCEPTED] = true }
+    }
+
+    suspend fun setOpenHomeOnLaunch(enabled: Boolean) {
+        context.prismDataStore.edit { it[Keys.OPEN_HOME_ON_LAUNCH] = enabled }
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {

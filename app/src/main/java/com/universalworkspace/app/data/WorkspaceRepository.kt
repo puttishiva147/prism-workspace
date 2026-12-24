@@ -74,7 +74,10 @@ class WorkspaceRepository(private val database: WorkspaceDatabase) {
             sortOrder = sortOrder,
             isPinned = false,
             createdAt = now,
-            lastActiveAt = now
+            lastActiveAt = now,
+            hasSession = false,
+            isSavedToHome = true,
+            isOpenInStage = true
         )
         windowDao.upsert(WorkspaceWindowEntity.fromDomain(clone))
         return clone
@@ -100,6 +103,26 @@ class WorkspaceRepository(private val database: WorkspaceDatabase) {
 
     suspend fun setUserAgentMode(windowId: String, mode: UserAgentMode) {
         windowDao.setUserAgentMode(windowId, mode.name)
+    }
+
+    suspend fun setHasSession(windowId: String, hasSession: Boolean) {
+        windowDao.setHasSession(windowId, hasSession)
+    }
+
+    suspend fun setSavedToHome(windowId: String, saved: Boolean) {
+        windowDao.setSavedToHome(windowId, saved)
+    }
+
+    suspend fun setOpenInStage(windowId: String, open: Boolean) {
+        windowDao.setOpenInStage(windowId, open)
+    }
+
+    suspend fun parkWindowToHome(windowId: String) {
+        windowDao.parkToHome(windowId, System.currentTimeMillis())
+    }
+
+    suspend fun restoreWindowFromHome(windowId: String) {
+        windowDao.restoreFromHome(windowId, System.currentTimeMillis())
     }
 
     suspend fun persistOrder(orderedWindows: List<WorkspaceWindow>) {

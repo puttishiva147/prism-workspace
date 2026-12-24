@@ -81,10 +81,16 @@ data class WorkspaceWindow(
     val userAgentMode: UserAgentMode,
     val customZoomPercent: Int,
     val createdAt: Long,
-    val lastActiveAt: Long
+    val lastActiveAt: Long,
+    val hasSession: Boolean = false,
+    val isSavedToHome: Boolean = true,
+    val isOpenInStage: Boolean = true
 ) {
     val displayLabel: String
         get() = if (accountLabel.isNotBlank()) "$title · $accountLabel" else title
+
+    val shortcutDisplayName: String
+        get() = if (accountLabel.isNotBlank()) "$title – $accountLabel" else title
 
     val shortProfileTag: String
         get() = profileName.removePrefix(PROFILE_PREFIX).take(6).uppercase(Locale.US)
@@ -108,6 +114,19 @@ data class WorkspaceWindow(
             if (!name.startsWith(PROFILE_PREFIX)) return false
             val suffix = name.removePrefix(PROFILE_PREFIX)
             return suffix.length >= 16 && suffix.all { it.isLetterOrDigit() || it == '_' }
+        }
+
+        /**
+         * Orders saved AI account shortcuts consistently: pinned accounts first,
+         * then confirmed signed-in sessions, then most recently active.
+         */
+        fun sortForHomeShortcuts(windows: List<WorkspaceWindow>): List<WorkspaceWindow> {
+            return windows.sortedWith(
+                compareByDescending<WorkspaceWindow> { it.isPinned }
+                    .thenByDescending { it.hasSession }
+                    .thenByDescending { it.lastActiveAt }
+                    .thenBy { it.sortOrder }
+            )
         }
     }
 }

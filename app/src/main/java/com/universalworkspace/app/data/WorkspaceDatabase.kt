@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "workspace_windows")
@@ -28,7 +30,10 @@ data class WorkspaceWindowEntity(
     val userAgentMode: String,
     val customZoomPercent: Int,
     val createdAt: Long,
-    val lastActiveAt: Long
+    val lastActiveAt: Long,
+    val hasSession: Boolean = false,
+    val isSavedToHome: Boolean = true,
+    val isOpenInStage: Boolean = true
 ) {
     fun toDomain(): WorkspaceWindow = WorkspaceWindow(
         id = id,
@@ -44,7 +49,10 @@ data class WorkspaceWindowEntity(
         userAgentMode = runCatching { UserAgentMode.valueOf(userAgentMode) }.getOrDefault(UserAgentMode.DEFAULT),
         customZoomPercent = customZoomPercent,
         createdAt = createdAt,
-        lastActiveAt = lastActiveAt
+        lastActiveAt = lastActiveAt,
+        hasSession = hasSession,
+        isSavedToHome = isSavedToHome,
+        isOpenInStage = isOpenInStage
     )
 
     companion object {
@@ -62,7 +70,10 @@ data class WorkspaceWindowEntity(
             userAgentMode = window.userAgentMode.name,
             customZoomPercent = window.customZoomPercent,
             createdAt = window.createdAt,
-            lastActiveAt = window.lastActiveAt
+            lastActiveAt = window.lastActiveAt,
+            hasSession = window.hasSession,
+            isSavedToHome = window.isSavedToHome,
+            isOpenInStage = window.isOpenInStage
         )
     }
 }
@@ -149,6 +160,21 @@ interface WorkspaceWindowDao {
     @Query("UPDATE workspace_windows SET userAgentMode = :mode WHERE id = :id")
     suspend fun setUserAgentMode(id: String, mode: String)
 
+    @Query("UPDATE workspace_windows SET hasSession = :hasSession WHERE id = :id")
+    suspend fun setHasSession(id: String, hasSession: Boolean)
+
+    @Query("UPDATE workspace_windows SET isSavedToHome = :saved WHERE id = :id")
+    suspend fun setSavedToHome(id: String, saved: Boolean)
+
+    @Query("UPDATE workspace_windows SET isOpenInStage = :open WHERE id = :id")
+    suspend fun setOpenInStage(id: String, open: Boolean)
+
+    @Query("UPDATE workspace_windows SET isOpenInStage = 0, isSavedToHome = 1, lastActiveAt = :timestamp WHERE id = :id")
+    suspend fun parkToHome(id: String, timestamp: Long)
+
+    @Query("UPDATE workspace_windows SET isOpenInStage = 1, isSavedToHome = 1, lastActiveAt = :timestamp WHERE id = :id")
+    suspend fun restoreFromHome(id: String, timestamp: Long)
+
     @Query("DELETE FROM workspace_windows WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -202,7 +228,7 @@ interface DownloadRecordDao {
         PendingProfileDeletionEntity::class,
         DownloadRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class WorkspaceDatabase : RoomDatabase() {
@@ -212,6 +238,14 @@ abstract class WorkspaceDatabase : RoomDatabase() {
     abstract fun downloadRecordDao(): DownloadRecordDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN hasSession INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN isSavedToHome INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN isOpenInStage INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         @Volatile
         private var instance: WorkspaceDatabase? = null
 
@@ -221,7 +255,10 @@ abstract class WorkspaceDatabase : RoomDatabase() {
                     context.applicationContext,
                     WorkspaceDatabase::class.java,
                     "prism_workspace.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

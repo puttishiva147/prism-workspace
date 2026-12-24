@@ -217,6 +217,19 @@ class WebViewPool(
         return hiddenIds
     }
 
+    /**
+     * Saves navigation history snapshot and destroys the live WebView instance for one window
+     * WITHOUT wiping its isolated Chromium profile cookies or saved state file.
+     */
+    @UiThread
+    fun saveAndSleepWindow(windowId: String, saveStateBeforeEvict: Boolean) {
+        val entry = entries[windowId] ?: return
+        if (saveStateBeforeEvict) {
+            stateStore.saveState(entry.webView, windowId)
+        }
+        destroyEntryInternal(windowId)
+    }
+
     @Suppress("DEPRECATION")
     @UiThread
     fun handleTrimMemory(level: Int, autoSleepEnabled: Boolean): List<String> {

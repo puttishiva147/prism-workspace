@@ -159,6 +159,42 @@ class ProfileManager(private val context: Context) {
     }
 
     /**
+     * Checks strictly whether [profileName] currently holds any stored cookies for [url].
+     * Returns only a boolean — NEVER logs, exposes, or persists cookie values.
+     */
+    @UiThread
+    fun hasStoredCookies(profileName: String, url: String): Boolean {
+        if (!isMultiProfileSupported || url.isBlank()) return false
+        return runCatching {
+            val cookieManager = getCookieManagerForProfile(profileName) ?: return false
+            !cookieManager.getCookie(url).isNullOrBlank()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Forces Chromium to commit the isolated profile's cookie database to disk immediately
+     * so authenticated sessions survive sudden process termination, crashes, and device reboots.
+     */
+    @UiThread
+    fun flushProfileCookies(profileName: String) {
+        if (!isMultiProfileSupported) return
+        runCatching {
+            getCookieManagerForProfile(profileName)?.flush()
+        }
+    }
+
+    /**
+     * Flushes every configured isolated window profile cookie jar to persistent storage.
+     */
+    @UiThread
+    fun flushAllProfileCookies(windows: List<WorkspaceWindow>) {
+        if (!isMultiProfileSupported) return
+        windows.map { it.profileName }.distinct().forEach { name ->
+            flushProfileCookies(name)
+        }
+    }
+
+    /**
      * Erases all cookies, cache, IndexedDB, localStorage, and service-worker data
      * strictly inside [profileName], leaving EVERY other window's session untouched.
      *
