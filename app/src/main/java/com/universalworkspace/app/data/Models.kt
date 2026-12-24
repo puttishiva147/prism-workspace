@@ -253,15 +253,21 @@ object UrlUtils {
             return null
         }
 
-        val withScheme = when {
-            lower.startsWith("https://") -> trimmed
-            lower.startsWith("http://") -> "https://" + trimmed.removePrefix("http://").removePrefix("HTTP://")
-            else -> "https://$trimmed"
+        // Scheme matching is case-insensitive (URI schemes are case-insensitive).
+        // Remove the scheme by length instead of case-sensitive removePrefix(), which
+        // previously malformed inputs such as "HtTp://example.com".
+        val withoutScheme = when {
+            lower.startsWith("https://") -> trimmed.substring(8)
+            lower.startsWith("http://") -> trimmed.substring(7)
+            else -> trimmed
         }
+        if (withoutScheme.isBlank()) return null
+        val withScheme = "https://$withoutScheme"
 
         return try {
             val uri = URI(withScheme)
             val host = uri.host ?: return null
+            if (uri.rawUserInfo != null) return null
             if (!host.contains(".") && !host.equals("localhost", ignoreCase = true)) return null
             if (uri.scheme?.lowercase(Locale.US) != "https") return null
             uri.toASCIIString()
