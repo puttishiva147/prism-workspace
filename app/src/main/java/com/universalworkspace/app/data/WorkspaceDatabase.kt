@@ -15,6 +15,42 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+@Entity(tableName = "platform_accounts")
+data class PlatformAccountEntity(
+    @PrimaryKey val id: String,
+    val platformId: String,
+    val accountName: String,
+    val profileName: String,
+    val hasSession: Boolean = false,
+    val createdAt: Long,
+    val lastUsedAt: Long,
+    val sortOrder: Int
+) {
+    fun toDomain(): PlatformAccount = PlatformAccount(
+        id = id,
+        platformId = platformId,
+        accountName = accountName,
+        profileName = profileName,
+        hasSession = hasSession,
+        createdAt = createdAt,
+        lastUsedAt = lastUsedAt,
+        sortOrder = sortOrder
+    )
+
+    companion object {
+        fun fromDomain(account: PlatformAccount): PlatformAccountEntity = PlatformAccountEntity(
+            id = account.id,
+            platformId = account.platformId,
+            accountName = account.accountName,
+            profileName = account.profileName,
+            hasSession = account.hasSession,
+            createdAt = account.createdAt,
+            lastUsedAt = account.lastUsedAt,
+            sortOrder = account.sortOrder
+        )
+    }
+}
+
 @Entity(tableName = "workspace_windows")
 data class WorkspaceWindowEntity(
     @PrimaryKey val id: String,
@@ -33,7 +69,11 @@ data class WorkspaceWindowEntity(
     val lastActiveAt: Long,
     val hasSession: Boolean = false,
     val isSavedToHome: Boolean = true,
-    val isOpenInStage: Boolean = true
+    val isOpenInStage: Boolean = true,
+    val isMultiAccountWindow: Boolean = false,
+    val assignedAccountId: String? = null,
+    val accountAssignmentMode: String = AccountAssignmentMode.FIXED.name,
+    val isLocked: Boolean = false
 ) {
     fun toDomain(): WorkspaceWindow = WorkspaceWindow(
         id = id,
@@ -52,7 +92,12 @@ data class WorkspaceWindowEntity(
         lastActiveAt = lastActiveAt,
         hasSession = hasSession,
         isSavedToHome = isSavedToHome,
-        isOpenInStage = isOpenInStage
+        isOpenInStage = isOpenInStage,
+        isMultiAccountWindow = isMultiAccountWindow,
+        assignedAccountId = assignedAccountId,
+        accountAssignmentMode = runCatching { AccountAssignmentMode.valueOf(accountAssignmentMode) }
+            .getOrDefault(AccountAssignmentMode.FIXED),
+        isLocked = isLocked
     )
 
     companion object {
@@ -73,7 +118,11 @@ data class WorkspaceWindowEntity(
             lastActiveAt = window.lastActiveAt,
             hasSession = window.hasSession,
             isSavedToHome = window.isSavedToHome,
-            isOpenInStage = window.isOpenInStage
+            isOpenInStage = window.isOpenInStage,
+            isMultiAccountWindow = window.isMultiAccountWindow,
+            assignedAccountId = window.assignedAccountId,
+            accountAssignmentMode = window.accountAssignmentMode.name,
+            isLocked = window.isLocked
         )
     }
 }
@@ -123,6 +172,39 @@ data class DownloadRecordEntity(
 )
 
 @Dao
+interface PlatformAccountDao {
+    @Query("SELECT * FROM platform_accounts ORDER BY platformId ASC, sortOrder ASC, createdAt ASC")
+    fun observeAll(): Flow<List<PlatformAccountEntity>>
+
+    @Query("SELECT * FROM platform_accounts ORDER BY platformId ASC, sortOrder ASC, createdAt ASC")
+    suspend fun getAll(): List<PlatformAccountEntity>
+
+    @Query("SELECT * FROM platform_accounts WHERE platformId = :platformId ORDER BY sortOrder ASC, createdAt ASC")
+    suspend fun getForPlatform(platformId: String): List<PlatformAccountEntity>
+
+    @Query("SELECT * FROM platform_accounts WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): PlatformAccountEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM platform_accounts WHERE platformId = :platformId")
+    suspend fun getNextSortOrder(platformId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: PlatformAccountEntity)
+
+    @Query("UPDATE platform_accounts SET accountName = :accountName WHERE id = :id")
+    suspend fun rename(id: String, accountName: String)
+
+    @Query("UPDATE platform_accounts SET hasSession = :hasSession WHERE id = :id")
+    suspend fun setHasSession(id: String, hasSession: Boolean)
+
+    @Query("UPDATE platform_accounts SET lastUsedAt = :timestamp WHERE id = :id")
+    suspend fun touchLastUsed(id: String, timestamp: Long)
+
+    @Query("DELETE FROM platform_accounts WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
 interface WorkspaceWindowDao {
     @Query("SELECT * FROM workspace_windows ORDER BY isPinned DESC, sortOrder ASC, createdAt ASC")
     fun observeAll(): Flow<List<WorkspaceWindowEntity>>
@@ -157,6 +239,9 @@ interface WorkspaceWindowDao {
     @Query("UPDATE workspace_windows SET isPinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: String, pinned: Boolean)
 
+    @Query("UPDATE workspace_windows SET isLocked = :locked WHERE id = :id")
+    suspend fun setLocked(id: String, locked: Boolean)
+
     @Query("UPDATE workspace_windows SET userAgentMode = :mode WHERE id = :id")
     suspend fun setUserAgentMode(id: String, mode: String)
 
@@ -174,6 +259,33 @@ interface WorkspaceWindowDao {
 
     @Query("UPDATE workspace_windows SET isOpenInStage = 1, isSavedToHome = 1, lastActiveAt = :timestamp WHERE id = :id")
     suspend fun restoreFromHome(id: String, timestamp: Long)
+
+    @Query(
+        "UPDATE workspace_windows SET assignedAccountId = :accountId, accountLabel = :accountLabel, " +
+            "profileName = :profileName, hasSession = :hasSession, currentUrl = :currentUrl, lastActiveAt = :timestamp " +
+            "WHERE id = :windowId AND isMultiAccountWindow = 1"
+    )
+    suspend fun assignAccountToMultiAccountWindow(
+        windowId: String,
+        accountId: String,
+        accountLabel: String,
+        profileName: String,
+        hasSession: Boolean,
+        currentUrl: String,
+        timestamp: Long
+    )
+
+    @Query(
+        "UPDATE workspace_windows SET accountAssignmentMode = :mode " +
+            "WHERE id = :windowId AND isMultiAccountWindow = 1"
+    )
+    suspend fun setAssignmentMode(windowId: String, mode: String)
+
+    @Query("UPDATE workspace_windows SET accountLabel = :newLabel WHERE assignedAccountId = :accountId AND isMultiAccountWindow = 1")
+    suspend fun syncAccountLabelOnAssignedWindows(accountId: String, newLabel: String)
+
+    @Query("UPDATE workspace_windows SET hasSession = :hasSession WHERE assignedAccountId = :accountId AND isMultiAccountWindow = 1")
+    suspend fun syncAccountSessionOnAssignedWindows(accountId: String, hasSession: Boolean)
 
     @Query("DELETE FROM workspace_windows WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -223,15 +335,17 @@ interface DownloadRecordDao {
 
 @Database(
     entities = [
+        PlatformAccountEntity::class,
         WorkspaceWindowEntity::class,
         CustomPlatformEntity::class,
         PendingProfileDeletionEntity::class,
         DownloadRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class WorkspaceDatabase : RoomDatabase() {
+    abstract fun platformAccountDao(): PlatformAccountDao
     abstract fun windowDao(): WorkspaceWindowDao
     abstract fun customPlatformDao(): CustomPlatformDao
     abstract fun pendingProfileDeletionDao(): PendingProfileDeletionDao
@@ -246,6 +360,35 @@ abstract class WorkspaceDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Strictly additive migration for the optional Multi-Account Workspace feature.
+         * Leaves EVERY existing Normal Window row untouched with isMultiAccountWindow = 0,
+         * assignedAccountId = NULL, accountAssignmentMode = 'FIXED', and isLocked = 0.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `platform_accounts` (
+                        `id` TEXT NOT NULL,
+                        `platformId` TEXT NOT NULL,
+                        `accountName` TEXT NOT NULL,
+                        `profileName` TEXT NOT NULL,
+                        `hasSession` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastUsedAt` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN isMultiAccountWindow INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN assignedAccountId TEXT")
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN accountAssignmentMode TEXT NOT NULL DEFAULT 'FIXED'")
+                db.execSQL("ALTER TABLE workspace_windows ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: WorkspaceDatabase? = null
 
@@ -256,7 +399,7 @@ abstract class WorkspaceDatabase : RoomDatabase() {
                     WorkspaceDatabase::class.java,
                     "prism_workspace.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

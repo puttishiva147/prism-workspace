@@ -260,7 +260,10 @@ class ProfileManager(private val context: Context) {
      * Runs a genuine, live runtime audit of the multi-profile isolation invariants.
      */
     @UiThread
-    fun runIsolationAudit(windows: List<WorkspaceWindow>): IsolationAuditResult {
+    fun runIsolationAudit(
+        windows: List<WorkspaceWindow>,
+        accounts: List<com.universalworkspace.app.data.PlatformAccount> = emptyList()
+    ): IsolationAuditResult {
         val checks = mutableListOf<IsolationCheckItem>()
 
         val multiOk = isMultiProfileSupported
@@ -276,36 +279,40 @@ class ProfileManager(private val context: Context) {
             )
         )
 
-        val allValidIds = windows.all { WorkspaceWindow.isValidIsolatedProfileName(it.profileName) }
+        val allValidIds = windows.all { WorkspaceWindow.isValidIsolatedProfileName(it.profileName) } &&
+            accounts.all { WorkspaceWindow.isValidIsolatedProfileName(it.profileName) }
         checks.add(
             IsolationCheckItem(
                 title = "Non-Default Profile Assignment",
                 passed = allValidIds,
                 detail = if (allValidIds) {
-                    "All ${windows.size} windows use dedicated '${WorkspaceWindow.PROFILE_PREFIX}*' partitions."
+                    "All ${windows.size} window(s) and ${accounts.size} saved account(s) use dedicated '${WorkspaceWindow.PROFILE_PREFIX}*' partitions."
                 } else {
-                    "One or more windows have an invalid profile identifier."
+                    "One or more windows or accounts have an invalid profile identifier."
                 }
             )
         )
 
-        val distinctCount = windows.map { it.profileName }.distinct().size
-        val uniqueOk = distinctCount == windows.size
+        val normalWindows = windows.filter { !it.isMultiAccountWindow }
+        val distinctNormalProfiles = normalWindows.map { it.profileName }.distinct().size
+        val distinctAccountProfiles = accounts.map { it.profileName }.distinct().size
+        val uniqueOk = distinctNormalProfiles == normalWindows.size && distinctAccountProfiles == accounts.size
         checks.add(
             IsolationCheckItem(
-                title = "Zero Shared Profiles Across Windows",
+                title = "Zero Shared Profiles Across Accounts",
                 passed = uniqueOk,
                 detail = if (uniqueOk) {
-                    "$distinctCount distinct isolated profiles for ${windows.size} windows."
+                    "$distinctNormalProfiles normal window profile(s) + $distinctAccountProfiles distinct account profile(s)."
                 } else {
-                    "Collision detected: ${windows.size - distinctCount} duplicate profile mapping(s)."
+                    "Unexpected duplicate profile mapping detected."
                 }
             )
         )
 
-        val distinctCmOk = if (multiOk && windows.size >= 2) {
-            val cookieManagers = windows.mapNotNull { getCookieManagerForProfile(it.profileName) }
-            cookieManagers.map { System.identityHashCode(it) }.distinct().size == windows.size
+        val distinctProfileNames = (normalWindows.map { it.profileName } + accounts.map { it.profileName }).distinct()
+        val distinctCmOk = if (multiOk && distinctProfileNames.size >= 2) {
+            val cookieManagers = distinctProfileNames.mapNotNull { getCookieManagerForProfile(it) }
+            cookieManagers.map { System.identityHashCode(it) }.distinct().size == distinctProfileNames.size
         } else {
             multiOk
         }
@@ -313,12 +320,12 @@ class ProfileManager(private val context: Context) {
             IsolationCheckItem(
                 title = "Separate CookieManager Instances",
                 passed = distinctCmOk,
-                detail = if (windows.size < 2) {
-                    "Add 2+ windows to verify distinct CookieManager object identities."
+                detail = if (distinctProfileNames.size < 2) {
+                    "Add 2+ windows or accounts to verify distinct CookieManager object identities."
                 } else if (distinctCmOk) {
-                    "Every open window holds its own distinct CookieManager instance."
+                    "Every distinct account holds its own isolated CookieManager instance."
                 } else {
-                    "Expected unique CookieManager instances per window."
+                    "Expected unique CookieManager instances per account."
                 }
             )
         )

@@ -83,6 +83,7 @@ import com.universalworkspace.app.data.WindowRuntimeInfo
 import com.universalworkspace.app.data.WindowRuntimeStatus
 import com.universalworkspace.app.data.WorkspaceLayoutMode
 import com.universalworkspace.app.data.WorkspaceWindow
+import com.universalworkspace.app.ui.components.AccountSelectorSheet
 import com.universalworkspace.app.ui.components.CreateWindowDialog
 import com.universalworkspace.app.ui.components.IsolationPill
 import com.universalworkspace.app.ui.components.LayoutPickerSheet
@@ -106,6 +107,7 @@ fun WorkspaceScreen(
     val context = LocalContext.current
     var showLayoutSheet by remember { mutableStateOf(false) }
     var pendingCreatePlatform by remember { mutableStateOf<PlatformSpec?>(null) }
+    var accountSelectorWindowId by remember { mutableStateOf<String?>(null) }
 
     val activeWindow = state.activeWindow
     val multiProfileSupported = state.capabilities?.multiProfileSupported ?: true
@@ -236,7 +238,8 @@ fun WorkspaceScreen(
                     viewModel = viewModel,
                     darkModePreferred = darkModePreferred,
                     multiProfileSupported = multiProfileSupported,
-                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
+                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) },
+                    onOpenAccountSelector = { win -> accountSelectorWindowId = win.id }
                 )
             } else if (state.preferences.currentLayout == WorkspaceLayoutMode.FREEFORM) {
                 FreeformWorkspaceView(
@@ -261,7 +264,8 @@ fun WorkspaceScreen(
                     viewModel = viewModel,
                     onUpdateRatios = { newRatios, persist -> viewModel.updateSplitRatios(newRatios, persist) },
                     onAddWindowClick = { viewModel.navigateTo(AppDestination.DIRECTORY) },
-                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
+                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) },
+                    onOpenAccountSelector = { win -> accountSelectorWindowId = win.id }
                 )
             }
         }
@@ -286,6 +290,21 @@ fun WorkspaceScreen(
             },
             onDismiss = { pendingCreatePlatform = null }
         )
+    }
+
+    accountSelectorWindowId?.let { targetId ->
+        val win = state.windows.firstOrNull { it.id == targetId && it.isMultiAccountWindow }
+        if (win != null) {
+            AccountSelectorSheet(
+                window = win,
+                platformAccounts = state.accounts.filter { it.platformId == win.platformId },
+                onSelectAccount = { acct -> viewModel.switchWindowAccount(win, acct) },
+                onCreateAndAssign = { name -> viewModel.createAccountAndSwitch(win, name) },
+                onChangeMode = { mode -> viewModel.setWindowAssignmentMode(win, mode) },
+                onToggleLock = { viewModel.toggleWindowLocked(win) },
+                onDismiss = { accountSelectorWindowId = null }
+            )
+        }
     }
 }
 
@@ -599,7 +618,8 @@ private fun SingleWindowWorkspace(
     viewModel: WorkspaceViewModel,
     darkModePreferred: Boolean,
     multiProfileSupported: Boolean,
-    onOpenExternal: (String) -> Unit
+    onOpenExternal: (String) -> Unit,
+    onOpenAccountSelector: (WorkspaceWindow) -> Unit
 ) {
     val windows = state.windows
     if (windows.isEmpty()) return
@@ -659,6 +679,9 @@ private fun SingleWindowWorkspace(
                 onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
                 onOpenInExternalBrowser = onOpenExternal,
                 onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                onOpenAccountSelector = if (win.isMultiAccountWindow) {
+                    { onOpenAccountSelector(win) }
+                } else null,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -696,6 +719,9 @@ private fun SingleWindowWorkspace(
                 onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
                 onOpenInExternalBrowser = onOpenExternal,
                 onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                onOpenAccountSelector = if (win.isMultiAccountWindow) {
+                    { onOpenAccountSelector(win) }
+                } else null,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -755,7 +781,8 @@ private fun SplitWorkspaceContent(
     viewModel: WorkspaceViewModel,
     onUpdateRatios: (SplitLayoutRatios, Boolean) -> Unit,
     onAddWindowClick: () -> Unit,
-    onOpenExternal: (String) -> Unit
+    onOpenExternal: (String) -> Unit,
+    onOpenAccountSelector: (WorkspaceWindow) -> Unit
 ) {
     val palette = PrismTheme.palette
     val density = LocalDensity.current
@@ -793,6 +820,9 @@ private fun SplitWorkspaceContent(
                 onRecoverCrash = { viewModel.recoverCrashedWindow(win, darkModePreferred) },
                 onOpenInExternalBrowser = onOpenExternal,
                 onDuplicateIsolated = { viewModel.duplicateWindowIsolated(win) },
+                onOpenAccountSelector = if (win.isMultiAccountWindow) {
+                    { onOpenAccountSelector(win) }
+                } else null,
                 modifier = modifier
             )
         } else {

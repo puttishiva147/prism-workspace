@@ -55,6 +55,42 @@ enum class WindowRuntimeStatus(val label: String) {
     IDLE("Ready")
 }
 
+/**
+ * Only applies to Multi-Account Windows ([WorkspaceWindow.isMultiAccountWindow] == true).
+ * Normal Windows ignore this completely and behave exactly as before.
+ */
+enum class AccountAssignmentMode(val label: String, val shortLabel: String, val description: String) {
+    FIXED(
+        label = "Fixed Mode",
+        shortLabel = "FIXED",
+        description = "Permanently bound to the assigned account across restarts."
+    ),
+    FLEXIBLE(
+        label = "Flexible Mode",
+        shortLabel = "FLEX",
+        description = "Switch between saved accounts anytime directly from the window header."
+    )
+}
+
+/**
+ * A persistent, isolated authentication identity belonging to a specific platform
+ * (e.g., "ChatGPT – Account 1", "Claude – Account 2"). Backed by its own Chromium profile.
+ * Managed independently from Normal Windows so accounts are never lost when closing windows.
+ */
+data class PlatformAccount(
+    val id: String,
+    val platformId: String,
+    val accountName: String,
+    val profileName: String,
+    val hasSession: Boolean = false,
+    val createdAt: Long,
+    val lastUsedAt: Long,
+    val sortOrder: Int
+) {
+    val shortProfileTag: String
+        get() = profileName.removePrefix(WorkspaceWindow.PROFILE_PREFIX).take(6).uppercase(Locale.US)
+}
+
 data class PlatformSpec(
     val id: String,
     val name: String,
@@ -84,7 +120,12 @@ data class WorkspaceWindow(
     val lastActiveAt: Long,
     val hasSession: Boolean = false,
     val isSavedToHome: Boolean = true,
-    val isOpenInStage: Boolean = true
+    val isOpenInStage: Boolean = true,
+    // Separate optional Multi-Account Workspace fields (always false / null for Normal Windows)
+    val isMultiAccountWindow: Boolean = false,
+    val assignedAccountId: String? = null,
+    val accountAssignmentMode: AccountAssignmentMode = AccountAssignmentMode.FIXED,
+    val isLocked: Boolean = false
 ) {
     val displayLabel: String
         get() = if (accountLabel.isNotBlank()) "$title · $accountLabel" else title
@@ -97,6 +138,19 @@ data class WorkspaceWindow(
 
     val safeHost: String
         get() = UrlUtils.extractSafeHost(currentUrl.ifBlank { initialUrl })
+
+    /**
+     * Storage/pool key for live WebViews and saved navigation state snapshots.
+     * Normal Windows strictly keep `id` unchanged; Multi-Account Windows isolate
+     * per-(window, account) state so switching accounts never loses navigation history.
+     */
+    fun poolKeyForProfile(accountId: String? = assignedAccountId): String {
+        return if (isMultiAccountWindow && !accountId.isNullOrBlank()) {
+            "${id}__acct__${accountId}"
+        } else {
+            id
+        }
+    }
 
     companion object {
         const val PROFILE_PREFIX = "uw_win_"

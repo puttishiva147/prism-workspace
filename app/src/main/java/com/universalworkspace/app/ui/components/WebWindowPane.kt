@@ -89,6 +89,7 @@ fun WebWindowPane(
     onRecoverCrash: () -> Unit,
     onOpenInExternalBrowser: (String) -> Unit,
     onDuplicateIsolated: () -> Unit,
+    onOpenAccountSelector: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = PrismTheme.palette
@@ -143,6 +144,33 @@ fun WebWindowPane(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (window.isMultiAccountWindow && onOpenAccountSelector != null) {
+                        val isFixedOrLocked = window.isLocked ||
+                            window.accountAssignmentMode == com.universalworkspace.app.data.AccountAssignmentMode.FIXED
+                        Surface(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+                                .clickable { onOpenAccountSelector() },
+                            color = if (isFixedOrLocked) palette.surfaceCard else palette.accentSoft,
+                            border = BorderStroke(
+                                0.75.dp,
+                                if (isFixedOrLocked) palette.borderStrong else palette.accent.copy(alpha = 0.65f)
+                            ),
+                            shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro)
+                        ) {
+                            Text(
+                                text = when {
+                                    window.isLocked -> "LOCK"
+                                    else -> window.accountAssignmentMode.shortLabel
+                                },
+                                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFixedOrLocked) palette.textSecondary else palette.accent,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     if (isMultiProfileSupported) {
                         IsolationPill(
                             profileTag = window.shortProfileTag,

@@ -48,7 +48,17 @@ Preloaded AI & productivity workspaces (plus custom HTTPS apps):
 - **Productivity:** Notion, GitHub, Linear, Slack Web, Figma, Wikipedia
 - **Custom Apps:** Add **any** HTTPS website URL with custom name, category, and accent color. No arbitrary window or account limit is imposed in code.
 
-### 5. Persistent AI Windows & Home Screen Shortcuts *(v2.1.0)*
+### 5. Multi-Account Workspace & Flexible Window Assignment *(v2.2.0 — Optional & Separate)*
+- **Normal Windows Stay 100% Untouched:** All existing Normal Windows preserve their original profile, browsing behavior, cookies, navigation, and controls.
+- **Persistent Platform Account Registry (`platform_accounts`):** Maintain unlimited isolated accounts per platform (e.g., `ChatGPT – Account 1/2/3`, `Claude – Account 1/2`, `Gemini – Account 1`, custom apps), each backed by its own Chromium `ProfileStore` partition.
+- **Two Creation Options:** In **Index** (`DirectoryScreen`), keep tapping **ADD** for a standard Normal Window, or tap **+ MULTI-ACCT** to open a separate Multi-Account Window (selecting a saved account or creating a new one inline).
+- **Fixed vs. Flexible Assignment Modes:**
+  - **Fixed Mode (`FIXED`):** Permanently binds a window to a specific account across restarts.
+  - **Flexible Mode (`FLEX`):** Switch between saved accounts anytime directly from the window header pill or `Account Assignment` sheet with per-`(window, account)` state snapshots (`windowId__acct__accountId`).
+- **Window Lock (`isLocked`):** Lock a window to prevent accidental account switching, drag reordering, or deletion.
+- **Non-Destructive Room Migration (`MIGRATION_2_3`):** Strictly additive migration adding `platform_accounts` and defaulted columns (`isMultiAccountWindow = 0`, `assignedAccountId = NULL`). Deleting a Multi-Account Window never logs out or deletes the underlying saved account.
+
+### 6. Persistent AI Windows & Home Screen Shortcuts *(v2.1.0)*
 - **Never deletes signed-in windows on exit:** Closing Prism, pausing the app, or rebooting your phone never signs out accounts or deletes saved windows.
 - **Automatic Home Screen shortcut cards:** Every created and signed-in AI account (e.g., `Claude – Account 1`, `ChatGPT – Account 2`, `Gemini – Account 1`) stays pinned on the **Home** screen with its status (`SIGNED IN`, `WARM`, `OPEN`, `SAVED`), isolated profile tag (`P·XXXXXX`), and last-active timestamp.
 - **One-tap restoration:** Reopening Prism lands on **Home** by default (configurable in *System → Open Home Shortcuts on Launch*). Tapping any card restores that account's isolated window and session immediately.

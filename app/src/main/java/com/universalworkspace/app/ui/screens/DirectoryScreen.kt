@@ -53,6 +53,7 @@ import com.universalworkspace.app.data.AppCategory
 import com.universalworkspace.app.data.PlatformSpec
 import com.universalworkspace.app.data.UrlUtils
 import com.universalworkspace.app.ui.components.AddCustomAppDialog
+import com.universalworkspace.app.ui.components.CreateMultiAccountWindowDialog
 import com.universalworkspace.app.ui.components.CreateWindowDialog
 import com.universalworkspace.app.ui.components.PlatformBadge
 import com.universalworkspace.app.ui.theme.PrismTheme
@@ -67,6 +68,7 @@ fun DirectoryScreen(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
     var pendingCreatePlatform by remember { mutableStateOf<PlatformSpec?>(null) }
+    var pendingMultiAccountPlatform by remember { mutableStateOf<PlatformSpec?>(null) }
     var showAddCustomDialog by remember { mutableStateOf(false) }
 
     val filtered = remember(state.allPlatforms, query, selectedCategory) {
@@ -100,30 +102,48 @@ fun DirectoryScreen(
                         color = palette.accent
                     )
                     Text(
-                        text = "${state.allPlatforms.size} APPLICATIONS · CUSTOM HTTPS SUPPORTED",
+                        text = "${state.allPlatforms.size} APPLICATIONS · NORMAL & MULTI-ACCOUNT",
                         style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                         color = palette.textSecondary
                     )
                 }
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
-                        .clickable { showAddCustomDialog = true },
-                    color = palette.accent,
-                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+                            .clickable { viewModel.navigateTo(AppDestination.MULTI_ACCOUNTS) },
+                        color = palette.surfaceCard,
+                        border = BorderStroke(1.dp, palette.borderStrong),
+                        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
                     ) {
-                        Icon(Icons.Rounded.Add, null, tint = palette.onAccent, modifier = Modifier.size(14.dp))
                         Text(
-                            "CUSTOM",
+                            "ACCOUNTS",
                             style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                             fontWeight = FontWeight.Bold,
-                            color = palette.onAccent
+                            color = palette.textPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
                         )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+                            .clickable { showAddCustomDialog = true },
+                        color = palette.accent,
+                        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = palette.onAccent, modifier = Modifier.size(14.dp))
+                            Text(
+                                "CUSTOM",
+                                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.onAccent
+                            )
+                        }
                     }
                 }
             }
@@ -172,10 +192,13 @@ fun DirectoryScreen(
         ) {
             items(filtered, key = { it.id }) { platform ->
                 val openCount = state.windows.count { it.platformId == platform.id }
+                val accountCount = state.accounts.count { it.platformId == platform.id }
                 PlatformCard(
                     platform = platform,
                     openCount = openCount,
+                    savedAccountCount = accountCount,
                     onAddWindow = { pendingCreatePlatform = platform },
+                    onAddMultiAccountWindow = { pendingMultiAccountPlatform = platform },
                     onDeleteCustom = if (platform.isCustom) {
                         { viewModel.deleteCustomPlatform(platform.id) }
                     } else null
@@ -224,6 +247,24 @@ fun DirectoryScreen(
         )
     }
 
+    pendingMultiAccountPlatform?.let { platform ->
+        CreateMultiAccountWindowDialog(
+            platform = platform,
+            existingAccounts = state.accounts.filter { it.platformId == platform.id },
+            onCreate = { selected, newName, mode, title, uaMode ->
+                viewModel.createMultiAccountWindow(
+                    platform = platform,
+                    existingAccount = selected,
+                    newAccountName = newName,
+                    assignmentMode = mode,
+                    customTitle = title,
+                    userAgentMode = uaMode
+                )
+            },
+            onDismiss = { pendingMultiAccountPlatform = null }
+        )
+    }
+
     if (showAddCustomDialog) {
         AddCustomAppDialog(
             onSave = { name, url, cat, color, launchNow ->
@@ -238,7 +279,9 @@ fun DirectoryScreen(
 private fun PlatformCard(
     platform: PlatformSpec,
     openCount: Int,
+    savedAccountCount: Int,
     onAddWindow: () -> Unit,
+    onAddMultiAccountWindow: () -> Unit,
     onDeleteCustom: (() -> Unit)?
 ) {
     val palette = PrismTheme.palette
@@ -294,7 +337,8 @@ private fun PlatformCard(
                         }
                     }
                     Text(
-                        text = UrlUtils.extractSafeHost(platform.url).uppercase(),
+                        text = UrlUtils.extractSafeHost(platform.url).uppercase() +
+                            if (savedAccountCount > 0) " · $savedAccountCount ACCT" else "",
                         style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                         color = palette.textTertiary
                     )
@@ -306,7 +350,7 @@ private fun PlatformCard(
                 }
                 Button(
                     onClick = onAddWindow,
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.surfaceCard,
                         contentColor = palette.textPrimary
@@ -315,7 +359,7 @@ private fun PlatformCard(
                     shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
                 ) {
                     Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp), tint = palette.accent)
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text("ADD", style = com.universalworkspace.app.ui.theme.PrismType.monoMicro, fontWeight = FontWeight.Bold)
                 }
             }
@@ -324,11 +368,35 @@ private fun PlatformCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary
             )
-            Text(
-                text = platform.compatibilityNote,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textTertiary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = platform.compatibilityNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textTertiary,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2
+                )
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+                        .clickable { onAddMultiAccountWindow() },
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(0.75.dp, palette.accent.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro)
+                ) {
+                    Text(
+                        text = "+ MULTI-ACCT",
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }

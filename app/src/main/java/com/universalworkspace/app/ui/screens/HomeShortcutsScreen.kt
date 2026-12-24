@@ -134,8 +134,24 @@ fun HomeShortcutsScreen(
                     PrismLockup(symbolSize = 30.dp, showStgDivision = false)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(PrismRadius.control))
+                                .clickable { viewModel.navigateTo(AppDestination.MULTI_ACCOUNTS) },
+                            color = palette.surfaceCard,
+                            border = BorderStroke(1.dp, palette.borderStrong),
+                            shape = RoundedCornerShape(PrismRadius.control)
+                        ) {
+                            Text(
+                                text = "ACCTS",
+                                style = PrismType.monoMicro,
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
                         if (state.windows.isNotEmpty()) {
                             Surface(
                                 modifier = Modifier
@@ -146,18 +162,18 @@ fun HomeShortcutsScreen(
                                 shape = RoundedCornerShape(PrismRadius.control)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Layers,
                                         contentDescription = "Manage windows",
                                         tint = palette.textPrimary,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "MANAGE",
+                                        text = "WIN",
                                         style = PrismType.monoMicro,
                                         color = palette.textPrimary
                                     )

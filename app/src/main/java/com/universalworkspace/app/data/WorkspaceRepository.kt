@@ -5,10 +5,15 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class WorkspaceRepository(private val database: WorkspaceDatabase) {
+    private val accountDao = database.platformAccountDao()
     private val windowDao = database.windowDao()
     private val customPlatformDao = database.customPlatformDao()
     private val pendingDeletionDao = database.pendingProfileDeletionDao()
     private val downloadDao = database.downloadRecordDao()
+
+    val accounts: Flow<List<PlatformAccount>> = accountDao.observeAll().map { list ->
+        list.map { it.toDomain() }
+    }
 
     val windows: Flow<List<WorkspaceWindow>> = windowDao.observeAll().map { list ->
         list.map { it.toDomain() }
@@ -21,6 +26,123 @@ class WorkspaceRepository(private val database: WorkspaceDatabase) {
     val downloads: Flow<List<DownloadRecordEntity>> = downloadDao.observeAll()
 
     suspend fun getAllWindows(): List<WorkspaceWindow> = windowDao.getAll().map { it.toDomain() }
+
+    suspend fun getAllAccounts(): List<PlatformAccount> = accountDao.getAll().map { it.toDomain() }
+
+    suspend fun getAccountsForPlatform(platformId: String): List<PlatformAccount> =
+        accountDao.getForPlatform(platformId).map { it.toDomain() }
+
+    suspend fun getAccountById(id: String): PlatformAccount? = accountDao.getById(id)?.toDomain()
+
+    /**
+     * Creates a brand-new, strictly isolated persistent account identity for [platformId].
+     * No artificial account limit is imposed.
+     */
+    suspend fun createAccount(platformId: String, accountName: String): PlatformAccount {
+        val now = System.currentTimeMillis()
+        val sortOrder = accountDao.getNextSortOrder(platformId)
+        val cleanName = accountName.trim().ifBlank { "Account ${sortOrder + 1}" }
+        val account = PlatformAccount(
+            id = "acct_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+            platformId = platformId,
+            accountName = cleanName,
+            profileName = WorkspaceWindow.generateIsolatedProfileName(),
+            hasSession = false,
+            createdAt = now,
+            lastUsedAt = now,
+            sortOrder = sortOrder
+        )
+        accountDao.upsert(PlatformAccountEntity.fromDomain(account))
+        return account
+    }
+
+    suspend fun renameAccount(accountId: String, newName: String) {
+        val clean = newName.trim().ifBlank { return }
+        accountDao.rename(accountId, clean)
+        windowDao.syncAccountLabelOnAssignedWindows(accountId, clean)
+    }
+
+    suspend fun setAccountHasSession(accountId: String, hasSession: Boolean) {
+        accountDao.setHasSession(accountId, hasSession)
+        windowDao.syncAccountSessionOnAssignedWindows(accountId, hasSession)
+    }
+
+    suspend fun touchAccountLastUsed(accountId: String) {
+        accountDao.touchLastUsed(accountId, System.currentTimeMillis())
+    }
+
+    suspend fun deleteAccount(accountId: String): PlatformAccount? {
+        val existing = accountDao.getById(accountId)?.toDomain() ?: return null
+        accountDao.deleteById(accountId)
+        return existing
+    }
+
+    /**
+     * Creates an optional Multi-Account Window bound to [account] in either FIXED or FLEXIBLE mode.
+     * Existing Normal Windows are never modified or migrated.
+     */
+    suspend fun createMultiAccountWindow(
+        platform: PlatformSpec,
+        account: PlatformAccount,
+        assignmentMode: AccountAssignmentMode,
+        customTitle: String? = null,
+        userAgentMode: UserAgentMode = UserAgentMode.DEFAULT
+    ): WorkspaceWindow {
+        val now = System.currentTimeMillis()
+        val sortOrder = windowDao.getNextSortOrder()
+        val window = WorkspaceWindow(
+            id = UUID.randomUUID().toString(),
+            title = customTitle?.trim()?.takeIf { it.isNotBlank() } ?: platform.name,
+            accountLabel = account.accountName,
+            platformId = platform.id,
+            initialUrl = platform.url,
+            currentUrl = platform.url,
+            profileName = account.profileName,
+            sortOrder = sortOrder,
+            isPinned = false,
+            accentColorHex = platform.accentColorHex,
+            userAgentMode = userAgentMode,
+            customZoomPercent = 100,
+            createdAt = now,
+            lastActiveAt = now,
+            hasSession = account.hasSession,
+            isSavedToHome = true,
+            isOpenInStage = true,
+            isMultiAccountWindow = true,
+            assignedAccountId = account.id,
+            accountAssignmentMode = assignmentMode,
+            isLocked = false
+        )
+        windowDao.upsert(WorkspaceWindowEntity.fromDomain(window))
+        accountDao.touchLastUsed(account.id, now)
+        return window
+    }
+
+    /**
+     * Reassigns a FLEXIBLE Multi-Account Window to a different isolated [PlatformAccount].
+     * Never modifies Normal Windows.
+     */
+    suspend fun assignAccountToWindow(windowId: String, account: PlatformAccount, platformUrl: String) {
+        val now = System.currentTimeMillis()
+        windowDao.assignAccountToMultiAccountWindow(
+            windowId = windowId,
+            accountId = account.id,
+            accountLabel = account.accountName,
+            profileName = account.profileName,
+            hasSession = account.hasSession,
+            currentUrl = platformUrl,
+            timestamp = now
+        )
+        accountDao.touchLastUsed(account.id, now)
+    }
+
+    suspend fun setAssignmentMode(windowId: String, mode: AccountAssignmentMode) {
+        windowDao.setAssignmentMode(windowId, mode.name)
+    }
+
+    suspend fun setLocked(windowId: String, locked: Boolean) {
+        windowDao.setLocked(windowId, locked)
+    }
 
     suspend fun createWindow(
         platform: PlatformSpec,
@@ -77,7 +199,11 @@ class WorkspaceRepository(private val database: WorkspaceDatabase) {
             lastActiveAt = now,
             hasSession = false,
             isSavedToHome = true,
-            isOpenInStage = true
+            isOpenInStage = true,
+            isMultiAccountWindow = false,
+            assignedAccountId = null,
+            accountAssignmentMode = AccountAssignmentMode.FIXED,
+            isLocked = false
         )
         windowDao.upsert(WorkspaceWindowEntity.fromDomain(clone))
         return clone

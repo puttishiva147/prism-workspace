@@ -487,7 +487,7 @@ fun SettingsScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Version 2.1.0 · Persistent Shortcuts Edition",
+                                text = "Version 2.2.0 · Multi-Account Workspace Edition",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )

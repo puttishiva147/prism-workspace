@@ -13,6 +13,7 @@ import android.webkit.WebView
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.universalworkspace.app.data.AccountAssignmentMode
 import com.universalworkspace.app.data.AppCategory
 import com.universalworkspace.app.data.AppPreferences
 import com.universalworkspace.app.data.DownloadRecordEntity
@@ -20,6 +21,7 @@ import com.universalworkspace.app.data.FreeformBoundsCodec
 import com.universalworkspace.app.data.FreeformWindowBounds
 import com.universalworkspace.app.data.GestureMode
 import com.universalworkspace.app.data.MemoryBudgetMode
+import com.universalworkspace.app.data.PlatformAccount
 import com.universalworkspace.app.data.PlatformCatalog
 import com.universalworkspace.app.data.PlatformSpec
 import com.universalworkspace.app.data.SplitLayoutRatios
@@ -57,6 +59,7 @@ enum class AppDestination {
     HOME,
     WORKSPACE,
     MANAGER,
+    MULTI_ACCOUNTS,
     DIRECTORY,
     SETTINGS,
     DOWNLOADS
@@ -71,6 +74,7 @@ data class PendingFileChooser(
 data class WorkspaceUiState(
     val destination: AppDestination = AppDestination.HOME,
     val windows: List<WorkspaceWindow> = emptyList(),
+    val accounts: List<PlatformAccount> = emptyList(),
     val customPlatforms: List<PlatformSpec> = emptyList(),
     val downloads: List<DownloadRecordEntity> = emptyList(),
     val preferences: AppPreferences = AppPreferences(),
@@ -163,14 +167,16 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val latestPreferences = MutableStateFlow(AppPreferences())
     private val latestWindows = MutableStateFlow<List<WorkspaceWindow>>(emptyList())
+    private val latestAccounts = MutableStateFlow<List<PlatformAccount>>(emptyList())
 
     private val coreDataFlow = combine(
         repository.windows,
+        repository.accounts,
         repository.customPlatforms,
         repository.downloads,
         prefsRepo.preferences
-    ) { windows, customPlatforms, downloads, prefs ->
-        CoreData(windows, customPlatforms, downloads, prefs)
+    ) { windows, accounts, customPlatforms, downloads, prefs ->
+        CoreData(windows, accounts, customPlatforms, downloads, prefs)
     }
 
     private val localUiFlow = combine(
@@ -209,9 +215,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     ) { core, local, meta, freeform ->
         latestPreferences.value = core.prefs
         latestWindows.value = core.windows
+        latestAccounts.value = core.accounts
         WorkspaceUiState(
             destination = local.dest,
             windows = core.windows,
+            accounts = core.accounts,
             customPlatforms = core.customPlatforms,
             downloads = core.downloads,
             preferences = core.prefs,
@@ -673,10 +681,171 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // region Multi-Account Workspace Actions (optional & separate from Normal Windows)
+    fun createPlatformAccount(platformId: String, accountName: String) {
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                repository.createAccount(platformId, accountName)
+            }
+            _toastMessage.tryEmit("Created isolated account: ${created.accountName} (P·${created.shortProfileTag})")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun renamePlatformAccount(accountId: String, newName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.renameAccount(accountId, newName)
+        }
+    }
+
+    fun clearSingleAccountData(account: PlatformAccount) {
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.clearLiveViewsForProfile(account.profileName)
+            val cleared = profileManager.clearSingleProfileData(account.profileName)
+            withContext(Dispatchers.IO) {
+                repository.setAccountHasSession(account.id, false)
+            }
+            _toastMessage.tryEmit(
+                if (cleared) "Cleared session data ONLY for ${account.accountName}. All other accounts remain logged in."
+                else "Multi-profile clearing unavailable on this System WebView."
+            )
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun deletePlatformAccount(account: PlatformAccount) {
+        viewModelScope.launch(Dispatchers.Main) {
+            webViewPool.destroyProfileViews(account.profileName, deleteSavedState = true)
+            profileManager.clearSingleProfileData(account.profileName)
+            val remainingWindows = withContext(Dispatchers.IO) {
+                // Close any Multi-Account windows assigned strictly to this deleted account;
+                // Normal Windows are NEVER touched!
+                val affected = repository.getAllWindows().filter {
+                    it.isMultiAccountWindow && it.assignedAccountId == account.id
+                }
+                affected.forEach { repository.deleteWindow(it.id) }
+                repository.deleteAccount(account.id)
+                repository.enqueueProfileDeletion(account.profileName)
+                repository.getAllWindows()
+            }
+            withContext(Dispatchers.Default) {
+                LauncherShortcutHelper.syncDynamicShortcuts(app, remainingWindows)
+            }
+            _toastMessage.tryEmit("Deleted account ${account.accountName} & wiped its isolated profile.")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun createMultiAccountWindow(
+        platform: PlatformSpec,
+        existingAccount: PlatformAccount?,
+        newAccountName: String?,
+        assignmentMode: AccountAssignmentMode,
+        customTitle: String? = null,
+        userAgentMode: UserAgentMode = UserAgentMode.DEFAULT
+    ) {
+        viewModelScope.launch {
+            val account = existingAccount ?: withContext(Dispatchers.IO) {
+                repository.createAccount(
+                    platformId = platform.id,
+                    accountName = newAccountName ?: "Account 1"
+                )
+            }
+            val created = withContext(Dispatchers.IO) {
+                repository.createMultiAccountWindow(
+                    platform = platform,
+                    account = account,
+                    assignmentMode = assignmentMode,
+                    customTitle = customTitle,
+                    userAgentMode = userAgentMode
+                )
+            }
+            withContext(Dispatchers.Default) {
+                val updated = withContext(Dispatchers.IO) { repository.getAllWindows() }
+                LauncherShortcutHelper.syncDynamicShortcuts(app, updated)
+            }
+            selectWindow(created.id)
+            _destination.value = AppDestination.WORKSPACE
+            _toastMessage.tryEmit(
+                "Opened ${created.title} (${assignmentMode.shortLabel}) with ${account.accountName}"
+            )
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    /**
+     * Switches a FLEXIBLE Multi-Account Window to a different isolated [targetAccount]
+     * WITHOUT logging out any account or sharing cookies. Saves the outgoing account's
+     * state snapshot & flushes cookies first so switching back is instant.
+     */
+    fun switchWindowAccount(window: WorkspaceWindow, targetAccount: PlatformAccount) {
+        if (!window.isMultiAccountWindow) return
+        if (window.isLocked) {
+            _toastMessage.tryEmit("Unlock this window first to switch accounts.")
+            return
+        }
+        if (window.accountAssignmentMode == AccountAssignmentMode.FIXED) {
+            _toastMessage.tryEmit("Fixed Mode window. Change to Flexible Mode to switch accounts.")
+            return
+        }
+        if (window.assignedAccountId == targetAccount.id) return
+
+        viewModelScope.launch(Dispatchers.Main) {
+            // Save outgoing navigation snapshot & commit outgoing account cookies to disk.
+            webViewPool.saveStateForWindow(window)
+            profileManager.flushProfileCookies(window.profileName)
+
+            val platformUrl = PlatformCatalog.findById(window.platformId, uiState.value.customPlatforms)?.url
+                ?: window.initialUrl
+            withContext(Dispatchers.IO) {
+                repository.assignAccountToWindow(window.id, targetAccount, platformUrl)
+            }
+            _toastMessage.tryEmit("Switched ${window.title} → ${targetAccount.accountName}")
+            refreshCapabilitiesAndMetrics()
+        }
+    }
+
+    fun createAccountAndSwitch(window: WorkspaceWindow, newAccountName: String) {
+        if (!window.isMultiAccountWindow || window.isLocked || window.accountAssignmentMode == AccountAssignmentMode.FIXED) {
+            return
+        }
+        viewModelScope.launch {
+            val acct = withContext(Dispatchers.IO) {
+                repository.createAccount(window.platformId, newAccountName)
+            }
+            switchWindowAccount(window, acct)
+        }
+    }
+
+    fun setWindowAssignmentMode(window: WorkspaceWindow, mode: AccountAssignmentMode) {
+        if (!window.isMultiAccountWindow) return
+        if (window.isLocked) {
+            _toastMessage.tryEmit("Unlock this window first to change assignment mode.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setAssignmentMode(window.id, mode)
+        }
+        _toastMessage.tryEmit("${window.title} set to ${mode.label}")
+    }
+
+    fun toggleWindowLocked(window: WorkspaceWindow) {
+        val next = !window.isLocked
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setLocked(window.id, next)
+        }
+        _toastMessage.tryEmit(if (next) "Locked ${window.displayLabel}" else "Unlocked ${window.displayLabel}")
+    }
+    // endregion
+
     fun moveWindow(windowId: String, direction: Int) {
         val list = latestWindows.value.toMutableList()
         val index = list.indexOfFirst { it.id == windowId }
         if (index < 0) return
+        if (list[index].isLocked) {
+            _toastMessage.tryEmit("Unlock this window to move it.")
+            return
+        }
         val target = (index + direction).coerceIn(0, list.lastIndex)
         if (target == index) return
         val item = list.removeAt(index)
@@ -689,6 +858,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun reorderWindows(fromIndex: Int, toIndex: Int) {
         val list = latestWindows.value.toMutableList()
         if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        if (list[fromIndex].isLocked) return
         val item = list.removeAt(fromIndex)
         list.add(toIndex, item)
         viewModelScope.launch(Dispatchers.IO) {
@@ -716,8 +886,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             ))
         }
         viewModelScope.launch(Dispatchers.Main) {
-            val wv = webViewPool.getLiveWebView(windowId)
             val win = latestWindows.value.firstOrNull { it.id == windowId }
+            val wv = if (win != null) webViewPool.getLiveWebViewForWindow(win) else webViewPool.getLiveWebView(windowId)
             if (wv != null) {
                 wv.reload()
             } else if (win != null) {
@@ -727,7 +897,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun goBack(windowId: String): Boolean {
-        val wv = webViewPool.getLiveWebView(windowId) ?: return false
+        val win = latestWindows.value.firstOrNull { it.id == windowId }
+        val wv = (if (win != null) webViewPool.getLiveWebViewForWindow(win) else webViewPool.getLiveWebView(windowId))
+            ?: return false
         return if (wv.canGoBack()) {
             wv.goBack()
             true
@@ -737,12 +909,14 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun goForward(windowId: String) {
-        webViewPool.getLiveWebView(windowId)?.takeIf { it.canGoForward() }?.goForward()
+        val win = latestWindows.value.firstOrNull { it.id == windowId }
+        val wv = if (win != null) webViewPool.getLiveWebViewForWindow(win) else webViewPool.getLiveWebView(windowId)
+        wv?.takeIf { it.canGoForward() }?.goForward()
     }
 
     fun goHome(window: WorkspaceWindow) {
         viewModelScope.launch(Dispatchers.Main) {
-            webViewPool.getLiveWebView(window.id)?.loadUrl(window.initialUrl)
+            webViewPool.getLiveWebViewForWindow(window)?.loadUrl(window.initialUrl)
         }
     }
 
@@ -773,12 +947,15 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             val cleared = profileManager.clearSingleProfileData(window.profileName)
             withContext(Dispatchers.IO) {
                 repository.setHasSession(window.id, false)
+                if (window.isMultiAccountWindow && !window.assignedAccountId.isNullOrBlank()) {
+                    repository.setAccountHasSession(window.assignedAccountId, false)
+                }
             }
             _runtimeMap.update { map ->
                 map + (window.id to WindowRuntimeInfo(status = WindowRuntimeStatus.VISIBLE))
             }
             if (reloadAfter) {
-                webViewPool.getLiveWebView(window.id)?.loadUrl(window.initialUrl)
+                webViewPool.getLiveWebViewForWindow(window)?.loadUrl(window.initialUrl)
             }
             _toastMessage.tryEmit(
                 if (cleared) "Cleared isolated data for ${window.displayLabel}. Other accounts remain intact."
@@ -789,15 +966,22 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun closeWindow(window: WorkspaceWindow, wipeSessionData: Boolean) {
+        if (window.isLocked) {
+            _toastMessage.tryEmit("Unlock ${window.displayLabel} first to remove it.")
+            return
+        }
         viewModelScope.launch(Dispatchers.Main) {
+            // For Multi-Account Windows, closing a window NEVER deletes the underlying PlatformAccount
+            // or its login cookies so other windows / future windows stay signed in!
+            val shouldWipeProfile = wipeSessionData && !window.isMultiAccountWindow
             webViewPool.destroyWindow(window.id, deleteSavedState = true)
-            if (wipeSessionData) {
-                // Phase 1: wipe cookies/storage immediately in this isolated profile.
+            if (shouldWipeProfile) {
+                // Phase 1: wipe cookies/storage immediately in this Normal Window's isolated profile.
                 profileManager.clearSingleProfileData(window.profileName)
             }
             val remainingAll = withContext(Dispatchers.IO) {
                 repository.deleteWindow(window.id)
-                if (wipeSessionData) {
+                if (shouldWipeProfile) {
                     // Phase 2: queue Chromium profile directory deletion for next cold start.
                     repository.enqueueProfileDeletion(window.profileName)
                 }
@@ -821,8 +1005,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                 _destination.value = AppDestination.HOME
             }
             _toastMessage.tryEmit(
-                if (wipeSessionData) "Removed ${window.shortcutDisplayName} & wiped session data"
-                else "Removed ${window.shortcutDisplayName}"
+                when {
+                    window.isMultiAccountWindow -> "Removed window ${window.title}. Account remains saved & signed in."
+                    shouldWipeProfile -> "Removed ${window.shortcutDisplayName} & wiped session data"
+                    else -> "Removed ${window.shortcutDisplayName}"
+                }
             )
             refreshCapabilitiesAndMetrics()
         }
@@ -831,6 +1018,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun sleepHiddenWindowsNow() {
         viewModelScope.launch(Dispatchers.Main) {
             profileManager.flushAllProfileCookies(latestWindows.value)
+            latestAccounts.value.map { it.profileName }.distinct().forEach {
+                profileManager.flushProfileCookies(it)
+            }
             val evicted = webViewPool.sleepAllHidden(latestPreferences.value.restoreNavigationState)
             _toastMessage.tryEmit("Saved & slept ${evicted.size} background window(s). Sessions remain logged in.")
             refreshCapabilitiesAndMetrics()
@@ -839,7 +1029,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun runIsolationAudit() {
         viewModelScope.launch(Dispatchers.Main) {
-            val result = profileManager.runIsolationAudit(latestWindows.value)
+            val result = profileManager.runIsolationAudit(latestWindows.value, latestAccounts.value)
             _auditResult.value = result
             refreshCapabilitiesAndMetrics()
         }
@@ -964,6 +1154,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         // Persist every isolated cookie jar to disk BEFORE Android may pause/kill the process.
         // Never deletes windows or signs out accounts!
         profileManager.flushAllProfileCookies(latestWindows.value)
+        latestAccounts.value.map { it.profileName }.distinct().forEach {
+            profileManager.flushProfileCookies(it)
+        }
         webViewPool.pauseAll()
     }
 
@@ -1023,9 +1216,19 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                 viewModelScope.launch(Dispatchers.IO) {
                     repository.setHasSession(windowId, true)
                     repository.setSavedToHome(windowId, true)
+                    if (window.isMultiAccountWindow && !window.assignedAccountId.isNullOrBlank()) {
+                        repository.setAccountHasSession(window.assignedAccountId, true)
+                    }
                     val refreshed = repository.getAllWindows()
                     withContext(Dispatchers.Default) {
                         LauncherShortcutHelper.syncDynamicShortcuts(app, refreshed)
+                    }
+                }
+            } else if (hasCookies && window.isMultiAccountWindow && !window.assignedAccountId.isNullOrBlank()) {
+                val acct = latestAccounts.value.firstOrNull { it.id == window.assignedAccountId }
+                if (acct != null && !acct.hasSession) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        repository.setAccountHasSession(acct.id, true)
                     }
                 }
             }
@@ -1146,6 +1349,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     private data class CoreData(
         val windows: List<WorkspaceWindow>,
+        val accounts: List<PlatformAccount>,
         val customPlatforms: List<PlatformSpec>,
         val downloads: List<DownloadRecordEntity>,
         val prefs: AppPreferences

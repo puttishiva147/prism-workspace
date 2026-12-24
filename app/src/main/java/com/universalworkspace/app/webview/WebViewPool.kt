@@ -39,6 +39,7 @@ class WebViewPool(
     private val stateStore: WindowStateStore
 ) {
     private data class Entry(
+        val poolKey: String,
         val windowId: String,
         val profileName: String,
         val webView: WebView,
@@ -57,7 +58,8 @@ class WebViewPool(
         safeBrowsingEnabled: Boolean,
         darkModePreferred: Boolean
     ): WebView {
-        entries[window.id]?.let { existing ->
+        val poolKey = window.poolKeyForProfile()
+        entries[poolKey]?.let { existing ->
             existing.lastTouchedMs = System.currentTimeMillis()
             return existing.webView
         }
@@ -92,7 +94,7 @@ class WebViewPool(
 
         // Restore navigation history/scroll state if saved on disk, else load saved URL.
         val restored = if (restoreNavigationState) {
-            stateStore.restoreState(webView, window.id)
+            stateStore.restoreState(webView, poolKey)
         } else {
             false
         }
@@ -103,7 +105,8 @@ class WebViewPool(
             }
         }
 
-        entries[window.id] = Entry(
+        entries[poolKey] = Entry(
+            poolKey = poolKey,
             windowId = window.id,
             profileName = window.profileName,
             webView = webView,
@@ -113,17 +116,25 @@ class WebViewPool(
     }
 
     @UiThread
-    fun getLiveWebView(windowId: String): WebView? = entries[windowId]?.webView
+    fun getLiveWebView(windowId: String): WebView? {
+        return entries[windowId]?.webView
+            ?: entries.values.filter { it.windowId == windowId }.maxByOrNull { it.lastTouchedMs }?.webView
+    }
 
     @UiThread
-    fun isLive(windowId: String): Boolean = entries.containsKey(windowId)
+    fun getLiveWebViewForWindow(window: WorkspaceWindow): WebView? {
+        return entries[window.poolKeyForProfile()]?.webView
+    }
+
+    @UiThread
+    fun isLive(windowId: String): Boolean = entries.values.any { it.windowId == windowId }
 
     @UiThread
     fun updateVisibleWindows(ids: Set<String>) {
         visibleIds = ids
         val now = System.currentTimeMillis()
         ids.forEach { id ->
-            entries[id]?.let { entry ->
+            entries.values.filter { it.windowId == id }.forEach { entry ->
                 entry.lastTouchedMs = now
                 entry.webView.onResume()
                 entry.webView.resumeTimers()
@@ -133,9 +144,10 @@ class WebViewPool(
 
     @UiThread
     fun applyUserAgentMode(windowId: String, mode: UserAgentMode, reload: Boolean = true) {
-        val entry = entries[windowId] ?: return
+        val matching = entries.values.filter { it.windowId == windowId }
+        if (matching.isEmpty()) return
         val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(context)
-        entry.webView.settings.userAgentString = when (mode) {
+        val ua = when (mode) {
             UserAgentMode.DEFAULT -> defaultUa
             UserAgentMode.DESKTOP -> defaultUa
                 .replace("Android", "X11; Linux x86_64")
@@ -143,7 +155,10 @@ class WebViewPool(
                 .replace(Regex(";\\s*wv"), "")
             UserAgentMode.COMPACT -> defaultUa
         }
-        if (reload) entry.webView.reload()
+        matching.forEach { entry ->
+            entry.webView.settings.userAgentString = ua
+            if (reload) entry.webView.reload()
+        }
     }
 
     @UiThread
@@ -167,7 +182,14 @@ class WebViewPool(
     @UiThread
     fun saveAllLiveStates() {
         entries.values.forEach { entry ->
-            stateStore.saveState(entry.webView, entry.windowId)
+            stateStore.saveState(entry.webView, entry.poolKey)
+        }
+    }
+
+    @UiThread
+    fun saveStateForWindow(window: WorkspaceWindow) {
+        entries[window.poolKeyForProfile()]?.let { entry ->
+            stateStore.saveState(entry.webView, entry.poolKey)
         }
     }
 
@@ -196,9 +218,9 @@ class WebViewPool(
         val evicted = mutableListOf<String>()
         hiddenCandidates.take(excess).forEach { entry ->
             if (saveStateBeforeEvict) {
-                stateStore.saveState(entry.webView, entry.windowId)
+                stateStore.saveState(entry.webView, entry.poolKey)
             }
-            destroyEntryInternal(entry.windowId)
+            destroyEntryInternal(entry.poolKey)
             evicted.add(entry.windowId)
         }
         return evicted
@@ -206,28 +228,29 @@ class WebViewPool(
 
     @UiThread
     fun sleepAllHidden(saveStateBeforeEvict: Boolean): List<String> {
-        val hiddenIds = entries.keys.filter { it !in visibleIds }
-        hiddenIds.forEach { id ->
-            val entry = entries[id] ?: return@forEach
+        val hiddenEntries = entries.values.filter { it.windowId !in visibleIds }.toList()
+        hiddenEntries.forEach { entry ->
             if (saveStateBeforeEvict) {
-                stateStore.saveState(entry.webView, id)
+                stateStore.saveState(entry.webView, entry.poolKey)
             }
-            destroyEntryInternal(id)
+            destroyEntryInternal(entry.poolKey)
         }
-        return hiddenIds
+        return hiddenEntries.map { it.windowId }.distinct()
     }
 
     /**
-     * Saves navigation history snapshot and destroys the live WebView instance for one window
+     * Saves navigation history snapshot and destroys the live WebView instance(s) for one window
      * WITHOUT wiping its isolated Chromium profile cookies or saved state file.
      */
     @UiThread
     fun saveAndSleepWindow(windowId: String, saveStateBeforeEvict: Boolean) {
-        val entry = entries[windowId] ?: return
-        if (saveStateBeforeEvict) {
-            stateStore.saveState(entry.webView, windowId)
+        val matching = entries.values.filter { it.windowId == windowId }.toList()
+        matching.forEach { entry ->
+            if (saveStateBeforeEvict) {
+                stateStore.saveState(entry.webView, entry.poolKey)
+            }
+            destroyEntryInternal(entry.poolKey)
         }
-        destroyEntryInternal(windowId)
     }
 
     @Suppress("DEPRECATION")
@@ -247,8 +270,8 @@ class WebViewPool(
                 val toEvict = (hiddenCandidates.size / 2).coerceAtLeast(if (hiddenCandidates.isNotEmpty()) 1 else 0)
                 val evicted = mutableListOf<String>()
                 hiddenCandidates.take(toEvict).forEach { entry ->
-                    stateStore.saveState(entry.webView, entry.windowId)
-                    destroyEntryInternal(entry.windowId)
+                    stateStore.saveState(entry.webView, entry.poolKey)
+                    destroyEntryInternal(entry.poolKey)
                     evicted.add(entry.windowId)
                 }
                 evicted
@@ -265,7 +288,7 @@ class WebViewPool(
         safeBrowsingEnabled: Boolean,
         darkModePreferred: Boolean
     ): WebView {
-        destroyEntryInternal(window.id)
+        destroyEntryInternal(window.poolKeyForProfile())
         return getOrCreate(
             window = window,
             callbacks = callbacks,
@@ -278,26 +301,54 @@ class WebViewPool(
 
     @UiThread
     fun destroyWindow(windowId: String, deleteSavedState: Boolean) {
-        destroyEntryInternal(windowId)
+        val matching = entries.values.filter { it.windowId == windowId }.toList()
+        matching.forEach { entry ->
+            destroyEntryInternal(entry.poolKey)
+            if (deleteSavedState) {
+                stateStore.deleteState(entry.poolKey)
+            }
+        }
         if (deleteSavedState) {
             stateStore.deleteState(windowId)
         }
     }
 
     @UiThread
+    fun destroyProfileViews(profileName: String, deleteSavedState: Boolean) {
+        val matching = entries.values.filter { it.profileName == profileName }.toList()
+        matching.forEach { entry ->
+            destroyEntryInternal(entry.poolKey)
+            if (deleteSavedState) {
+                stateStore.deleteState(entry.poolKey)
+            }
+        }
+    }
+
+    @UiThread
     fun clearLiveViewHistoryAndCache(windowId: String) {
-        entries[windowId]?.webView?.let { wv ->
-            wv.clearCache(true)
-            wv.clearHistory()
-            wv.clearFormData()
+        entries.values.filter { it.windowId == windowId }.forEach { entry ->
+            entry.webView.clearCache(true)
+            entry.webView.clearHistory()
+            entry.webView.clearFormData()
+            stateStore.deleteState(entry.poolKey)
         }
         stateStore.deleteState(windowId)
     }
 
     @UiThread
+    fun clearLiveViewsForProfile(profileName: String) {
+        entries.values.filter { it.profileName == profileName }.forEach { entry ->
+            entry.webView.clearCache(true)
+            entry.webView.clearHistory()
+            entry.webView.clearFormData()
+            stateStore.deleteState(entry.poolKey)
+        }
+    }
+
+    @UiThread
     fun pauseAll() {
         entries.values.forEach { entry ->
-            stateStore.saveState(entry.webView, entry.windowId)
+            stateStore.saveState(entry.webView, entry.poolKey)
             entry.webView.onPause()
         }
     }
@@ -314,15 +365,15 @@ class WebViewPool(
 
     @UiThread
     fun destroyAll() {
-        val ids = entries.keys.toList()
-        ids.forEach { destroyEntryInternal(it) }
+        val keys = entries.keys.toList()
+        keys.forEach { destroyEntryInternal(it) }
     }
 
     @UiThread
     fun metrics(totalWindows: Int): PoolMetrics {
         val mem = readMemoryInfo()
         val live = entries.size
-        val vis = entries.keys.count { it in visibleIds }
+        val vis = entries.values.count { it.windowId in visibleIds }
         return PoolMetrics(
             liveCount = live,
             visibleCount = vis,
@@ -333,8 +384,8 @@ class WebViewPool(
         )
     }
 
-    private fun destroyEntryInternal(windowId: String) {
-        val entry = entries.remove(windowId) ?: return
+    private fun destroyEntryInternal(poolKey: String) {
+        val entry = entries.remove(poolKey) ?: return
         val wv = entry.webView
         runCatching {
             (wv.parent as? ViewGroup)?.removeView(wv)

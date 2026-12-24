@@ -35,10 +35,13 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -74,6 +77,7 @@ import com.universalworkspace.app.data.PlatformCatalog
 import com.universalworkspace.app.data.UserAgentMode
 import com.universalworkspace.app.data.WindowRuntimeStatus
 import com.universalworkspace.app.data.WorkspaceWindow
+import com.universalworkspace.app.ui.components.AccountSelectorSheet
 import com.universalworkspace.app.ui.components.CloseWindowDialog
 import com.universalworkspace.app.ui.components.IsolationPill
 import com.universalworkspace.app.ui.components.PlatformBadge
@@ -93,6 +97,7 @@ fun WindowManagerScreen(
     var platformFilter by remember { mutableStateOf<String?>(null) }
     var renamingWindow by remember { mutableStateOf<WorkspaceWindow?>(null) }
     var closingWindow by remember { mutableStateOf<WorkspaceWindow?>(null) }
+    var accountSelectorWindowId by remember { mutableStateOf<String?>(null) }
 
     val filteredWindows = remember(state.windows, query, platformFilter) {
         state.windows.filter { w ->
@@ -297,6 +302,10 @@ fun WindowManagerScreen(
                             onMoveUp = { viewModel.moveWindow(win.id, -1) },
                             onMoveDown = { viewModel.moveWindow(win.id, 1) },
                             onTogglePin = { viewModel.togglePin(win) },
+                            onToggleLock = { viewModel.toggleWindowLocked(win) },
+                            onOpenAccountSelector = if (win.isMultiAccountWindow) {
+                                { accountSelectorWindowId = win.id }
+                            } else null,
                             onPinToPhoneHome = { viewModel.pinShortcutToPhoneHome(context, win) },
                             onParkToHome = { viewModel.parkWindowToHome(win) },
                             onRename = { renamingWindow = win },
@@ -331,6 +340,21 @@ fun WindowManagerScreen(
             onDismiss = { closingWindow = null }
         )
     }
+
+    accountSelectorWindowId?.let { targetId ->
+        val win = state.windows.firstOrNull { it.id == targetId && it.isMultiAccountWindow }
+        if (win != null) {
+            AccountSelectorSheet(
+                window = win,
+                platformAccounts = state.accounts.filter { it.platformId == win.platformId },
+                onSelectAccount = { acct -> viewModel.switchWindowAccount(win, acct) },
+                onCreateAndAssign = { name -> viewModel.createAccountAndSwitch(win, name) },
+                onChangeMode = { mode -> viewModel.setWindowAssignmentMode(win, mode) },
+                onToggleLock = { viewModel.toggleWindowLocked(win) },
+                onDismiss = { accountSelectorWindowId = null }
+            )
+        }
+    }
 }
 
 @Composable
@@ -354,6 +378,8 @@ private fun WindowManagerCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleLock: () -> Unit,
+    onOpenAccountSelector: (() -> Unit)?,
     onPinToPhoneHome: () -> Unit,
     onParkToHome: () -> Unit,
     onRename: () -> Unit,
@@ -388,7 +414,7 @@ private fun WindowManagerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (canDragReorder) {
+                if (canDragReorder && !window.isLocked) {
                     Box(
                         modifier = Modifier
                             .size(width = 24.dp, height = 40.dp)
@@ -437,6 +463,9 @@ private fun WindowManagerCard(
                         if (window.isPinned) {
                             Icon(Icons.Rounded.PushPin, "Pinned", tint = palette.accent, modifier = Modifier.size(13.dp))
                         }
+                        if (window.isLocked) {
+                            Icon(Icons.Rounded.Lock, "Locked", tint = palette.warning, modifier = Modifier.size(13.dp))
+                        }
                     }
                     Text(
                         text = if (pageTitle.isNotBlank() && pageTitle != window.title) {
@@ -469,6 +498,21 @@ private fun WindowManagerCard(
                             profileTag = "P:${window.shortProfileTag}",
                             isIsolated = isMultiProfileSupported
                         )
+                        if (window.isMultiAccountWindow) {
+                            Surface(
+                                color = palette.accentSoft,
+                                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro),
+                                border = BorderStroke(0.6.dp, palette.accent.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = window.accountAssignmentMode.shortLabel,
+                                    style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 Box {
@@ -476,6 +520,30 @@ private fun WindowManagerCard(
                         Icon(Icons.Rounded.MoreVert, "More actions", tint = palette.textSecondary)
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        if (window.isMultiAccountWindow && onOpenAccountSelector != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null, tint = palette.accent, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Account Assignment (${window.accountAssignmentMode.shortLabel})", color = palette.accent) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenAccountSelector()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    if (window.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                    null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = { Text(if (window.isLocked) "Unlock Window" else "Lock Window") },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleLock()
+                            }
+                        )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Rename Window") },
@@ -501,7 +569,7 @@ private fun WindowManagerCard(
                             }
                         )
                         DropdownMenuItem(
-                            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.AddToHomeScreen, null, modifier = Modifier.size(18.dp)) },
+                            leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Pin Shortcut to Phone Home") },
                             onClick = {
                                 menuExpanded = false

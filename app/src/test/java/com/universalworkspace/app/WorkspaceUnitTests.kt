@@ -252,4 +252,39 @@ class WorkspaceUnitTests {
             sorted.map { it.id }
         )
     }
+
+    @Test
+    fun `normal windows stay strictly isolated from multi-account pool keying`() {
+        val normal = WorkspaceWindow(
+            id = "win_normal",
+            title = "Claude",
+            accountLabel = "Personal",
+            platformId = "claude",
+            initialUrl = "https://claude.ai",
+            currentUrl = "https://claude.ai",
+            profileName = WorkspaceWindow.generateIsolatedProfileName(),
+            sortOrder = 0,
+            isPinned = false,
+            accentColorHex = 0xFFFF5C28,
+            userAgentMode = UserAgentMode.DEFAULT,
+            customZoomPercent = 100,
+            createdAt = 1L,
+            lastActiveAt = 1L
+        )
+        assertFalse(normal.isMultiAccountWindow)
+        assertNull(normal.assignedAccountId)
+        assertFalse(normal.isLocked)
+        assertEquals("win_normal", normal.poolKeyForProfile())
+        assertEquals("win_normal", normal.poolKeyForProfile("acct_should_ignore"))
+
+        val multiA = normal.copy(
+            id = "win_multi",
+            isMultiAccountWindow = true,
+            assignedAccountId = "acct_1"
+        )
+        val multiB = multiA.copy(assignedAccountId = "acct_2")
+        assertEquals("win_multi__acct__acct_1", multiA.poolKeyForProfile())
+        assertEquals("win_multi__acct__acct_2", multiB.poolKeyForProfile())
+        assertNotEquals(multiA.poolKeyForProfile(), multiB.poolKeyForProfile())
+    }
 }

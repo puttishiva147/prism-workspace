@@ -67,6 +67,7 @@ import com.universalworkspace.app.ui.components.PopupWebViewDialog
 import com.universalworkspace.app.ui.screens.DirectoryScreen
 import com.universalworkspace.app.ui.screens.DownloadsScreen
 import com.universalworkspace.app.ui.screens.HomeShortcutsScreen
+import com.universalworkspace.app.ui.screens.MultiAccountsScreen
 import com.universalworkspace.app.ui.screens.SettingsScreen
 import com.universalworkspace.app.ui.screens.WindowManagerScreen
 import com.universalworkspace.app.ui.screens.WorkspaceScreen
@@ -223,6 +224,10 @@ class MainActivity : ComponentActivity() {
                                             darkModePreferred = darkPreferred
                                         )
                                         AppDestination.MANAGER -> WindowManagerScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
+                                        AppDestination.MULTI_ACCOUNTS -> MultiAccountsScreen(
                                             state = state,
                                             viewModel = viewModel
                                         )
