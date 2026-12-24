@@ -50,8 +50,22 @@ class WindowStateStore(context: Context) {
             val target = fileFor(windowId)
             val tmp = File(stateDir, "${target.name}.tmp")
             tmp.writeBytes(bytes)
-            if (target.exists()) target.delete()
-            tmp.renameTo(target)
+            try {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                // Keep the previous state intact until the replacement is ready.
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            true
         }.getOrDefault(false)
     }
 
