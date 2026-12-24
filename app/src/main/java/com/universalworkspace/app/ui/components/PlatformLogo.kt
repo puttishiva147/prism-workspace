@@ -5,13 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,153 +21,173 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.universalworkspace.app.ui.theme.PrismRadius
+import com.universalworkspace.app.ui.theme.PrismTheme
+import com.universalworkspace.app.ui.theme.PrismType
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Proper geometric Prism Workspace brand emblem matching the adaptive Android launcher icon.
+ * PRISM Optical-Plane Monogram — Swiss modernist geometric identity.
+ *
+ * Three precision-sheared parallel planes represent isolated sessions refracted
+ * from a single workspace chassis, anchored by a single Signal Vermilion datum plane.
+ * Designed to scale cleanly from 16dp favicons to adaptive launcher icons and print.
  */
 @Composable
 fun PrismLogoMark(
-    size: Dp = 56.dp,
-    modifier: Modifier = Modifier
+    size: Dp = 48.dp,
+    modifier: Modifier = Modifier,
+    withContainer: Boolean = true,
+    monochromeTint: Color? = null
 ) {
-    val radius = size * 0.28f
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(radius))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF131B35), Color(0xFF0B1020))
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(Color(0x667C9BFF), Color(0x334CD4B0), Color(0x558B5CF6))
-                ),
-                shape = RoundedCornerShape(radius)
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize(0.68f)) {
+    val palette = PrismTheme.palette
+    val radius = (size * 0.2f).coerceAtLeast(4.dp)
+    val bgColor = if (palette.isDark) Color(0xFF141412) else Color(0xFF141411)
+    val borderColor = if (palette.isDark) Color(0xFF31302A) else Color(0xFF2E2D28)
+    val leadColor = monochromeTint ?: Color(0xFFFF5C28)
+    val midColor = monochromeTint?.copy(alpha = 0.72f) ?: Color(0xFFF4F1EA)
+    val rearColor = monochromeTint?.copy(alpha = 0.40f) ?: Color(0xFF8A867B)
+
+    val canvasContent: @Composable (Modifier) -> Unit = { mod ->
+        Canvas(modifier = mod) {
             val w = this.size.width
             val h = this.size.height
-            val gap = w * 0.085f
-            val r = CornerRadius(w * 0.14f, w * 0.14f)
 
-            val leftW = (w - gap) * 0.56f
-            val rightX = leftW + gap
-            val rightW = w - rightX
-            val rightH = (h - gap) * 0.5f
+            // Three parallel precision-sheared architectural planes (isometric refraction)
+            fun shearedPlane(leftX: Float, rightX: Float, topY: Float, botY: Float, skew: Float) =
+                Path().apply {
+                    moveTo(leftX + skew, topY)
+                    lineTo(rightX + skew, topY)
+                    lineTo(rightX - skew, botY)
+                    lineTo(leftX - skew, botY)
+                    close()
+                }
 
-            // Primary left pane
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(Color(0xFF7C9BFF), Color(0xFF4F6DF5)),
-                    start = Offset.Zero,
-                    end = Offset(leftW, h)
-                ),
-                topLeft = Offset.Zero,
-                size = Size(leftW, h),
-                cornerRadius = r
+            val skew = w * 0.14f
+            // Rear plane (muted pewter)
+            drawPath(
+                path = shearedPlane(w * 0.56f, w * 0.80f, h * 0.10f, h * 0.72f, skew),
+                color = rearColor
             )
-            // Subtle header dots inside left pane
-            drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
-                radius = w * 0.04f,
-                center = Offset(leftW * 0.28f, h * 0.16f)
+            // Center plane (warm ivory)
+            drawPath(
+                path = shearedPlane(w * 0.34f, w * 0.60f, h * 0.19f, h * 0.81f, skew),
+                color = midColor
             )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.55f),
-                radius = w * 0.04f,
-                center = Offset(leftW * 0.52f, h * 0.16f)
+            // Leading calibrated plane (Signal Vermilion)
+            drawPath(
+                path = shearedPlane(w * 0.14f, w * 0.36f, h * 0.28f, h * 0.90f, skew),
+                color = leadColor
             )
-            // Content hint bars
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.28f),
-                topLeft = Offset(leftW * 0.18f, h * 0.34f),
-                size = Size(leftW * 0.64f, h * 0.07f),
-                cornerRadius = CornerRadius(h * 0.035f, h * 0.035f)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.18f),
-                topLeft = Offset(leftW * 0.18f, h * 0.48f),
-                size = Size(leftW * 0.44f, h * 0.07f),
-                cornerRadius = CornerRadius(h * 0.035f, h * 0.035f)
-            )
+        }
+    }
 
-            // Top-right pane (mint-teal)
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(Color(0xFF5EEAD4), Color(0xFF0D9488)),
-                    start = Offset(rightX, 0f),
-                    end = Offset(w, rightH)
-                ),
-                topLeft = Offset(rightX, 0f),
-                size = Size(rightW, rightH),
-                cornerRadius = r
+    if (withContainer) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(radius))
+                .background(bgColor)
+                .border(1.dp, borderColor, RoundedCornerShape(radius)),
+            contentAlignment = Alignment.Center
+        ) {
+            canvasContent(Modifier.fillMaxSize(0.68f))
+        }
+    } else {
+        canvasContent(modifier.size(size))
+    }
+}
+
+/**
+ * Architectural horizontal wordmark lockup: PRISM symbol + tracked uppercase lettering + STG mark.
+ */
+@Composable
+fun PrismLockup(
+    modifier: Modifier = Modifier,
+    symbolSize: Dp = 28.dp,
+    showStgDivision: Boolean = true
+) {
+    val palette = PrismTheme.palette
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PrismLogoMark(size = symbolSize)
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = "PRISM",
+                style = PrismType.wordmark,
+                color = palette.textPrimary
             )
-            // Tiny 4-point spark
-            val scx = rightX + rightW * 0.5f
-            val scy = rightH * 0.5f
-            val sr = rightW * 0.26f
-            val si = sr * 0.28f
-            val spark = Path().apply {
-                moveTo(scx, scy - sr)
-                lineTo(scx + si, scy - si)
-                lineTo(scx + sr, scy)
-                lineTo(scx + si, scy + si)
-                lineTo(scx, scy + sr)
-                lineTo(scx - si, scy + si)
-                lineTo(scx - sr, scy)
-                lineTo(scx - si, scy - si)
-                close()
+            if (showStgDivision) {
+                Text(
+                    text = "BY STG",
+                    style = PrismType.monoMicro,
+                    color = palette.textTertiary
+                )
             }
-            drawPath(spark, color = Color.White.copy(alpha = 0.9f))
-
-            // Bottom-right pane (violet)
-            val brY = rightH + gap
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    listOf(Color(0xFFC4B5FD), Color(0xFF7C3AED)),
-                    start = Offset(rightX, brY),
-                    end = Offset(w, h)
-                ),
-                topLeft = Offset(rightX, brY),
-                size = Size(rightW, rightH),
-                cornerRadius = r
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
-                radius = rightW * 0.13f,
-                center = Offset(rightX + rightW * 0.34f, brY + rightH * 0.5f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.45f),
-                radius = rightW * 0.13f,
-                center = Offset(rightX + rightW * 0.66f, brY + rightH * 0.5f)
-            )
         }
     }
 }
 
 /**
- * Renders a recognizable geometric brand mark for built-in AI platforms,
- * falling back to a clean stylized monogram for productivity & custom web apps.
+ * Clean architectural STG division mark — hairline rectangular stamp with vermilion register square.
+ */
+@Composable
+fun StgBrandBadge(
+    modifier: Modifier = Modifier
+) {
+    val palette = PrismTheme.palette
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(PrismRadius.micro))
+            .background(palette.surface)
+            .border(1.dp, palette.borderStrong, RoundedCornerShape(PrismRadius.micro))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .background(palette.accent)
+        )
+        Text(
+            text = "FROM",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 1.4.sp,
+            color = palette.textTertiary
+        )
+        Text(
+            text = "STG",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.0.sp,
+            color = palette.textPrimary
+        )
+    }
+}
+
+/**
+ * Mature machined monochrome tiles with crisp geometric brand vector marks.
+ * Uses restrained chassis surfaces + hairline borders instead of loud neon pastel boxes.
  */
 @Composable
 fun PlatformLogo(
@@ -174,59 +195,67 @@ fun PlatformLogo(
     monogram: String,
     accentColorHex: Long,
     size: Dp = 40.dp,
-    cornerRadius: Dp = 12.dp
+    cornerRadius: Dp = PrismRadius.panel,
+    isActive: Boolean = false
 ) {
-    val accent = Color(accentColorHex)
+    val palette = PrismTheme.palette
     val id = platformId.lowercase()
+    val strokeInk = if (isActive) palette.accent else palette.textPrimary
 
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(
-                Brush.linearGradient(
-                    listOf(accent.copy(alpha = 0.22f), accent.copy(alpha = 0.09f))
-                )
-            )
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(cornerRadius)),
+            .background(if (isActive) palette.accentSoft else palette.surfaceCard)
+            .border(
+                width = 1.dp,
+                color = if (isActive) palette.accent.copy(alpha = 0.65f) else palette.borderStrong,
+                shape = RoundedCornerShape(cornerRadius)
+            ),
         contentAlignment = Alignment.Center
     ) {
         when (id) {
-            "claude" -> Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
+            "claude" -> Canvas(modifier = Modifier.fillMaxSize(0.52f)) {
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
                 val rOuter = this.size.minDimension / 2f
-                val stroke = rOuter * 0.24f
+                val stroke = rOuter * 0.22f
                 val rays = 8
                 for (i in 0 until rays) {
                     val angle = (i * (360f / rays)) * (PI / 180.0)
-                    val len = if (i % 2 == 0) rOuter else rOuter * 0.78f
+                    val len = if (i % 2 == 0) rOuter else rOuter * 0.72f
                     drawLine(
-                        color = accent,
-                        start = Offset(c.x + (cos(angle) * rOuter * 0.16f).toFloat(), c.y + (sin(angle) * rOuter * 0.16f).toFloat()),
-                        end = Offset(c.x + (cos(angle) * len).toFloat(), c.y + (sin(angle) * len).toFloat()),
+                        color = strokeInk,
+                        start = Offset(
+                            c.x + (cos(angle) * rOuter * 0.20f).toFloat(),
+                            c.y + (sin(angle) * rOuter * 0.20f).toFloat()
+                        ),
+                        end = Offset(
+                            c.x + (cos(angle) * len).toFloat(),
+                            c.y + (sin(angle) * len).toFloat()
+                        ),
                         strokeWidth = stroke,
-                        cap = StrokeCap.Round
+                        cap = StrokeCap.Butt
                     )
                 }
             }
-            "chatgpt" -> Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
-                val stroke = Stroke(width = this.size.minDimension * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            "chatgpt" -> Canvas(modifier = Modifier.fillMaxSize(0.52f)) {
+                val stroke = Stroke(width = this.size.minDimension * 0.12f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
                 val cx = this.size.width / 2f
                 val cy = this.size.height / 2f
-                val r = this.size.minDimension * 0.26f
+                val r = this.size.minDimension * 0.25f
                 for (i in 0 until 6) {
                     rotate(degrees = i * 60f, pivot = Offset(cx, cy)) {
                         drawRoundRect(
-                            color = accent,
-                            topLeft = Offset(cx - r * 0.65f, cy - r * 1.5f),
-                            size = Size(r * 1.3f, r * 1.9f),
-                            cornerRadius = CornerRadius(r * 0.65f, r * 0.65f),
+                            color = strokeInk,
+                            topLeft = Offset(cx - r * 0.62f, cy - r * 1.48f),
+                            size = Size(r * 1.24f, r * 1.86f),
+                            cornerRadius = CornerRadius(r * 0.62f, r * 0.62f),
                             style = stroke
                         )
                     }
                 }
             }
-            "gemini" -> Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
+            "gemini" -> Canvas(modifier = Modifier.fillMaxSize(0.50f)) {
                 val cx = this.size.width / 2f
                 val cy = this.size.height / 2f
                 val r = this.size.minDimension * 0.5f
@@ -238,20 +267,13 @@ fun PlatformLogo(
                     quadraticTo(cx, cy, cx, cy - r)
                     close()
                 }
-                drawPath(
-                    path = star,
-                    brush = Brush.linearGradient(
-                        listOf(Color(0xFF60A5FA), Color(0xFF818CF8), Color(0xFF34D399))
-                    )
-                )
+                drawPath(path = star, color = strokeInk)
             }
-            "perplexity" -> Canvas(modifier = Modifier.fillMaxSize(0.56f)) {
+            "perplexity" -> Canvas(modifier = Modifier.fillMaxSize(0.50f)) {
                 val w = this.size.width
                 val h = this.size.height
-                val stroke = Stroke(width = w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                // Central vertical axis
-                drawLine(accent, Offset(w / 2f, h * 0.08f), Offset(w / 2f, h * 0.92f), stroke.width, StrokeCap.Round)
-                // Diamond prism
+                val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+                drawLine(strokeInk, Offset(w / 2f, h * 0.08f), Offset(w / 2f, h * 0.92f), stroke.width)
                 val p = Path().apply {
                     moveTo(w / 2f, h * 0.16f)
                     lineTo(w * 0.86f, h * 0.5f)
@@ -259,83 +281,77 @@ fun PlatformLogo(
                     lineTo(w * 0.14f, h * 0.5f)
                     close()
                 }
-                drawPath(p, color = accent, style = stroke)
-                drawLine(accent, Offset(w * 0.18f, h * 0.22f), Offset(w * 0.82f, h * 0.78f), stroke.width * 0.8f, StrokeCap.Round)
-                drawLine(accent, Offset(w * 0.82f, h * 0.22f), Offset(w * 0.18f, h * 0.78f), stroke.width * 0.8f, StrokeCap.Round)
+                drawPath(p, color = strokeInk, style = stroke)
+                drawLine(strokeInk, Offset(w * 0.18f, h * 0.22f), Offset(w * 0.82f, h * 0.78f), stroke.width * 0.85f)
+                drawLine(strokeInk, Offset(w * 0.82f, h * 0.22f), Offset(w * 0.18f, h * 0.78f), stroke.width * 0.85f)
             }
-            "grok" -> Canvas(modifier = Modifier.fillMaxSize(0.54f)) {
+            "grok" -> Canvas(modifier = Modifier.fillMaxSize(0.48f)) {
                 val w = this.size.width
                 val h = this.size.height
-                val stroke = w * 0.15f
+                val stroke = w * 0.14f
                 drawCircle(
-                    color = accent,
+                    color = strokeInk,
                     radius = w * 0.36f,
                     center = Offset(w / 2f, h / 2f),
                     style = Stroke(width = stroke)
                 )
                 drawLine(
-                    color = accent,
-                    start = Offset(w * 0.12f, h * 0.88f),
-                    end = Offset(w * 0.88f, h * 0.12f),
-                    strokeWidth = stroke * 1.1f,
-                    cap = StrokeCap.Round
+                    color = strokeInk,
+                    start = Offset(w * 0.10f, h * 0.90f),
+                    end = Offset(w * 0.90f, h * 0.10f),
+                    strokeWidth = stroke * 1.15f,
+                    cap = StrokeCap.Butt
                 )
             }
-            "deepseek" -> Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
+            "deepseek" -> Canvas(modifier = Modifier.fillMaxSize(0.52f)) {
                 val w = this.size.width
                 val h = this.size.height
+                val stroke = Stroke(width = w * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val wave = Path().apply {
                     moveTo(w * 0.12f, h * 0.58f)
-                    cubicTo(w * 0.22f, h * 0.16f, w * 0.74f, h * 0.16f, w * 0.86f, h * 0.54f)
-                    cubicTo(w * 0.76f, h * 0.84f, w * 0.26f, h * 0.88f, w * 0.12f, h * 0.58f)
+                    cubicTo(w * 0.22f, h * 0.18f, w * 0.72f, h * 0.18f, w * 0.86f, h * 0.54f)
+                    cubicTo(w * 0.74f, h * 0.82f, w * 0.28f, h * 0.84f, w * 0.12f, h * 0.58f)
                     close()
                 }
-                drawPath(wave, color = accent)
-                drawCircle(Color.White, radius = w * 0.08f, center = Offset(w * 0.64f, h * 0.45f))
+                drawPath(wave, color = strokeInk, style = stroke)
+                drawCircle(strokeInk, radius = w * 0.08f, center = Offset(w * 0.62f, h * 0.45f))
             }
-            "copilot" -> Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
+            "copilot" -> Canvas(modifier = Modifier.fillMaxSize(0.52f)) {
                 val w = this.size.width
                 val h = this.size.height
-                val stroke = w * 0.18f
+                val stroke = w * 0.15f
                 drawArc(
-                    brush = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))),
+                    color = strokeInk,
                     startAngle = 150f,
                     sweepAngle = 210f,
                     useCenter = false,
                     topLeft = Offset(w * 0.12f, h * 0.12f),
                     size = Size(w * 0.76f, h * 0.76f),
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    style = Stroke(width = stroke, cap = StrokeCap.Butt)
                 )
                 drawArc(
-                    brush = Brush.linearGradient(listOf(Color(0xFF34D399), Color(0xFF38BDF8))),
+                    color = strokeInk.copy(alpha = 0.65f),
                     startAngle = -30f,
                     sweepAngle = 200f,
                     useCenter = false,
                     topLeft = Offset(w * 0.18f, h * 0.26f),
                     size = Size(w * 0.64f, h * 0.58f),
-                    style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round)
+                    style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Butt)
                 )
             }
-            "mistral" -> Canvas(modifier = Modifier.fillMaxSize(0.54f)) {
+            "mistral" -> Canvas(modifier = Modifier.fillMaxSize(0.48f)) {
                 val w = this.size.width
                 val h = this.size.height
                 val unit = w / 5f
                 val bars = listOf(
-                    Triple(0f, 0f, Color(0xFFFACC15)),
-                    Triple(4f, 0f, Color(0xFFFACC15)),
-                    Triple(0f, 1f, Color(0xFFFB923C)),
-                    Triple(1f, 1f, Color(0xFFFB923C)),
-                    Triple(3f, 1f, Color(0xFFFB923C)),
-                    Triple(4f, 1f, Color(0xFFFB923C)),
-                    Triple(0f, 2f, Color(0xFFF97316)),
-                    Triple(2f, 2f, Color(0xFFF97316)),
-                    Triple(4f, 2f, Color(0xFFF97316)),
-                    Triple(0f, 3f, Color(0xFFEA580C)),
-                    Triple(4f, 3f, Color(0xFFEA580C))
+                    0f to 0f, 4f to 0f,
+                    0f to 1f, 1f to 1f, 3f to 1f, 4f to 1f,
+                    0f to 2f, 2f to 2f, 4f to 2f,
+                    0f to 3f, 4f to 3f
                 )
-                bars.forEach { (col, row, color) ->
+                bars.forEach { (col, row) ->
                     drawRect(
-                        color = color,
+                        color = if (row == 0f && isActive) palette.accent else strokeInk,
                         topLeft = Offset(col * unit, h * 0.12f + row * unit),
                         size = Size(unit * 1.02f, unit * 1.02f)
                     )
@@ -343,54 +359,25 @@ fun PlatformLogo(
             }
             else -> Text(
                 text = monogram.take(2).uppercase(),
-                color = accent,
-                fontSize = (size.value * 0.35f).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp
+                fontFamily = FontFamily.Monospace,
+                color = strokeInk,
+                fontSize = (size.value * 0.31f).sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp
             )
         }
     }
 }
 
 /**
- * Clean, understated "from STG" creator signature pill.
+ * Tiny color index dot representing a platform accent (used sparingly inside rails/strips).
  */
 @Composable
-fun StgBrandBadge(
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(99.dp))
-            .background(Color(0x1F6E8BFF))
-            .border(0.8.dp, Color(0x4D6E8BFF), RoundedCornerShape(99.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF7C9BFF), Color(0xFF4CD4B0))
-                    )
-                )
-        )
-        Text(
-            text = "from ",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF9AA7BD),
-            fontWeight = FontWeight.Normal
-        )
-        Text(
-            text = "STG",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFF1F5F9),
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp
-        )
-    }
+fun PlatformIndexDot(accentColorHex: Long, size: Dp = 6.dp) {
+    Spacer(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(1.5.dp))
+            .background(Color(accentColorHex))
+    )
 }
-

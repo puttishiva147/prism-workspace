@@ -103,12 +103,12 @@ fun FreeformWorkspaceView(
     val minimized = resolvedBounds.filter { it.second.isMinimized }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Quick Freeform toolbar strip
+        // Quick Freeform instrument strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(palette.surface.copy(alpha = 0.7f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .background(palette.surface)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -116,11 +116,11 @@ fun FreeformWorkspaceView(
                 Icons.Rounded.AutoAwesomeMosaic,
                 contentDescription = null,
                 tint = palette.accent,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
             )
             Text(
-                text = "Drag header to move · Drag corner to resize",
-                style = MaterialTheme.typography.labelSmall,
+                text = "FREEFORM · DRAG HEADER / RESIZE CORNER",
+                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -128,36 +128,36 @@ fun FreeformWorkspaceView(
             )
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
                     .clickable { viewModel.arrangeFreeformCascade() },
                 color = palette.surfaceCard,
-                border = BorderStroke(0.7.dp, palette.border),
-                shape = RoundedCornerShape(8.dp)
+                border = BorderStroke(0.75.dp, palette.borderStrong),
+                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro)
             ) {
                 Text(
-                    "Cascade",
-                    style = MaterialTheme.typography.labelSmall,
+                    "CASCADE",
+                    style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                     color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
                     .clickable { viewModel.arrangeFreeformTiled() },
-                color = palette.accentSoft,
-                border = BorderStroke(0.7.dp, palette.accent.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(8.dp)
+                color = palette.accent,
+                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro)
             ) {
                 Text(
-                    "Tile All",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.accent,
-                    fontWeight = FontWeight.SemiBold,
+                    "TILE",
+                    style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                    color = palette.onAccent,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
 
         // Main Freeform Canvas
         BoxWithConstraints(
@@ -172,7 +172,6 @@ fun FreeformWorkspaceView(
             visibleFloating.forEach { (win, bounds) ->
                 val isFocused = win.id == activeWindowId
                 val runtime = runtimeMap[win.id] ?: WindowRuntimeInfo()
-                val accent = Color(win.accentColorHex)
                 val xPx = (bounds.x * canvasW).roundToInt()
                 val yPx = (bounds.y * canvasH).roundToInt()
                 val wDp = with(density) { (bounds.width * canvasW).toDp() }
@@ -184,24 +183,32 @@ fun FreeformWorkspaceView(
                         .offset { IntOffset(xPx, yPx) }
                         .size(width = wDp, height = hDp)
                         .zIndex(bounds.zIndex.toFloat() + if (isFocused) 1000f else 0f)
-                        .shadow(if (isFocused) 14.dp else 5.dp, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp)),
-                    shape = RoundedCornerShape(16.dp),
+                        .shadow(if (isFocused) 10.dp else 2.dp, RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.window))
+                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.window)),
+                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.window),
                     color = palette.surface,
                     border = BorderStroke(
-                        width = if (isFocused) 1.6.dp else 1.dp,
-                        color = if (isFocused) accent.copy(alpha = 0.9f) else palette.borderStrong
+                        width = 1.dp,
+                        color = if (isFocused) palette.accent else palette.borderStrong
                     )
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Column(modifier = Modifier.fillMaxSize()) {
+                            if (isFocused) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                        .background(palette.accent)
+                                )
+                            }
                             // Draggable title bar — grab anywhere here to move freely!
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(38.dp)
+                                    .height(36.dp)
                                     .background(
-                                        if (isFocused) accent.copy(alpha = 0.16f) else palette.surfaceElevated
+                                        if (isFocused) palette.surfaceElevated else palette.surface
                                     )
                                     .pointerInput(win.id, canvasW, canvasH) {
                                         detectDragGestures(
@@ -224,7 +231,7 @@ fun FreeformWorkspaceView(
                                 Icon(
                                     Icons.Rounded.DragIndicator,
                                     contentDescription = "Drag to move window",
-                                    tint = palette.textTertiary,
+                                    tint = if (isFocused) palette.accent else palette.textTertiary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
@@ -232,8 +239,9 @@ fun FreeformWorkspaceView(
                                     monogram = PlatformCatalog.monogramForName(win.title),
                                     accentColorHex = win.accentColorHex,
                                     size = 22.dp,
-                                    cornerRadius = 6.dp,
-                                    platformId = win.platformId
+                                    cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.micro,
+                                    platformId = win.platformId,
+                                    isActive = isFocused
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
@@ -247,7 +255,7 @@ fun FreeformWorkspaceView(
                                 )
                                 StatusDot(
                                     status = if (runtime.lastError != null) WindowRuntimeStatus.ERROR else WindowRuntimeStatus.VISIBLE,
-                                    size = 6.dp
+                                    size = 5.dp
                                 )
                                 IconButton(
                                     onClick = { viewModel.reloadWindow(win.id) },
@@ -324,8 +332,8 @@ fun FreeformWorkspaceView(
                             if (runtime.isLoading && runtime.progress in 1..99) {
                                 LinearProgressIndicator(
                                     progress = { runtime.progress / 100f },
-                                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                                    color = accent,
+                                    modifier = Modifier.fillMaxWidth().height(1.5.dp),
+                                    color = palette.accent,
                                     trackColor = palette.surface
                                 )
                             }
@@ -405,9 +413,9 @@ fun FreeformWorkspaceView(
                             ) {
                                 val w = size.width
                                 val h = size.height
-                                val gripColor = if (isFocused) accent else palette.textTertiary
-                                drawLine(gripColor, Offset(w * 0.25f, h), Offset(w, h * 0.25f), 2.5f, StrokeCap.Round)
-                                drawLine(gripColor, Offset(w * 0.58f, h), Offset(w, h * 0.58f), 2.5f, StrokeCap.Round)
+                                val gripColor = if (isFocused) palette.accent else palette.textTertiary
+                                drawLine(gripColor, Offset(w * 0.25f, h), Offset(w, h * 0.25f), 2.5f, StrokeCap.Square)
+                                drawLine(gripColor, Offset(w * 0.58f, h), Offset(w, h * 0.58f), 2.5f, StrokeCap.Square)
                             }
                         }
                     }
@@ -417,6 +425,7 @@ fun FreeformWorkspaceView(
 
         // Minimized floating windows dock tray
         if (minimized.isNotEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -428,14 +437,14 @@ fun FreeformWorkspaceView(
                 items(minimized, key = { it.first.id }) { (win, _) ->
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
+                            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
                             .clickable { viewModel.toggleMinimizeFreeform(win.id) },
-                        color = Color(win.accentColorHex).copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, Color(win.accentColorHex).copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(99.dp)
+                        color = palette.surfaceCard,
+                        border = BorderStroke(1.dp, palette.borderStrong),
+                        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -443,7 +452,7 @@ fun FreeformWorkspaceView(
                                 monogram = PlatformCatalog.monogramForName(win.title),
                                 accentColorHex = win.accentColorHex,
                                 size = 18.dp,
-                                cornerRadius = 5.dp,
+                                cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.micro,
                                 platformId = win.platformId
                             )
                             Text(

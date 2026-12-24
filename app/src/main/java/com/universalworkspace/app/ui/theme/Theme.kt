@@ -1,7 +1,9 @@
 package com.universalworkspace.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -13,9 +15,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universalworkspace.app.data.ThemeMode
 
+/**
+ * PRISM (by STG) — "Anodized Instrument" Design System.
+ *
+ * Obsidian matte chassis, warm alabaster typography, milled hairline dividers,
+ * and a single calibrated Signal Vermilion accent. Zero generic SaaS blue gradients.
+ */
 @Immutable
 data class PrismPalette(
     val background: Color,
@@ -29,6 +38,7 @@ data class PrismPalette(
     val textTertiary: Color,
     val accent: Color,
     val accentSoft: Color,
+    val onAccent: Color,
     val success: Color,
     val warning: Color,
     val danger: Color,
@@ -37,40 +47,42 @@ data class PrismPalette(
 )
 
 private val DarkPalette = PrismPalette(
-    background = Color(0xFF0B0D12),
-    surface = Color(0xFF11151E),
-    surfaceElevated = Color(0xFF171C28),
-    surfaceCard = Color(0xFF1B2130),
-    border = Color(0xFF262E40),
-    borderStrong = Color(0xFF39445C),
-    textPrimary = Color(0xFFF1F5F9),
-    textSecondary = Color(0xFF9AA7BD),
-    textTertiary = Color(0xFF66748E),
-    accent = Color(0xFF6E8BFF),
-    accentSoft = Color(0x266E8BFF),
-    success = Color(0xFF4CD4B0),
-    warning = Color(0xFFF59E6C),
-    danger = Color(0xFFF87171),
-    dividerHandle = Color(0xFF364159),
+    background = Color(0xFF0C0C0B),      // Obsidian chassis
+    surface = Color(0xFF131311),         // Anodized panel
+    surfaceElevated = Color(0xFF1A1A17), // Machined tray
+    surfaceCard = Color(0xFF20201C),     // Inset well
+    border = Color(0xFF2C2B26),          // Milled hairline
+    borderStrong = Color(0xFF43413A),    // Beveled edge
+    textPrimary = Color(0xFFF4F1EA),     // Warm ivory
+    textSecondary = Color(0xFFA6A297),   // Brushed stone
+    textTertiary = Color(0xFF6E6B62),    // Etched pewter
+    accent = Color(0xFFFF5C28),          // Signal vermilion
+    accentSoft = Color(0x1FFF5C28),      // 12% vermilion wash
+    onAccent = Color(0xFF0C0C0B),
+    success = Color(0xFF86B87A),         // Oxidized sage
+    warning = Color(0xFFD9A441),         // Warm brass
+    danger = Color(0xFFE5484D),          // Crimson signal
+    dividerHandle = Color(0xFF4E4C44),
     isDark = true
 )
 
 private val LightPalette = PrismPalette(
-    background = Color(0xFFF4F6FA),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF8FAFC),
-    surfaceCard = Color(0xFFFFFFFF),
-    border = Color(0xFFE2E8F0),
-    borderStrong = Color(0xFFCBD5E1),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    textTertiary = Color(0xFF64748B),
-    accent = Color(0xFF4F6DF5),
-    accentSoft = Color(0x1A4F6DF5),
-    success = Color(0xFF0D9488),
-    warning = Color(0xFFD97706),
-    danger = Color(0xFFDC2626),
-    dividerHandle = Color(0xFFCBD5E1),
+    background = Color(0xFFF3F1EB),      // Warm architectural paper
+    surface = Color(0xFFFAF8F4),         // Cotton panel
+    surfaceElevated = Color(0xFFFFFFFF), // Crisp sheet
+    surfaceCard = Color(0xFFEBE8DF),     // Soft linen well
+    border = Color(0xFFD8D4C9),          // Pencil rule
+    borderStrong = Color(0xFFB8B3A5),    // Draftsman edge
+    textPrimary = Color(0xFF141411),     // Carbon ink
+    textSecondary = Color(0xFF56544D),   // Graphite ink
+    textTertiary = Color(0xFF868277),    // Warm slate
+    accent = Color(0xFFDF4617),          // Burnt vermilion
+    accentSoft = Color(0x16DF4617),      // Soft vermilion wash
+    onAccent = Color(0xFFFFFFFF),
+    success = Color(0xFF3E7A3F),         // Forest sage
+    warning = Color(0xFFB37412),         // Aged ochre
+    danger = Color(0xFFC92A2A),          // Editorial crimson
+    dividerHandle = Color(0xFFBDB8AB),
     isDark = false
 )
 
@@ -78,9 +90,10 @@ val LocalPrismPalette = staticCompositionLocalOf { DarkPalette }
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPalette.accent,
-    onPrimary = Color.White,
-    secondary = DarkPalette.success,
-    onSecondary = Color(0xFF06201A),
+    onPrimary = DarkPalette.onAccent,
+    secondary = DarkPalette.textPrimary,
+    onSecondary = DarkPalette.background,
+    tertiary = DarkPalette.success,
     background = DarkPalette.background,
     onBackground = DarkPalette.textPrimary,
     surface = DarkPalette.surface,
@@ -88,72 +101,131 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = DarkPalette.surfaceCard,
     onSurfaceVariant = DarkPalette.textSecondary,
     outline = DarkPalette.border,
+    outlineVariant = DarkPalette.border,
     error = DarkPalette.danger
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = LightPalette.accent,
-    onPrimary = Color.White,
-    secondary = LightPalette.success,
-    onSecondary = Color.White,
+    onPrimary = LightPalette.onAccent,
+    secondary = LightPalette.textPrimary,
+    onSecondary = LightPalette.surfaceElevated,
+    tertiary = LightPalette.success,
     background = LightPalette.background,
     onBackground = LightPalette.textPrimary,
     surface = LightPalette.surface,
     onSurface = LightPalette.textPrimary,
-    surfaceVariant = LightPalette.surfaceElevated,
+    surfaceVariant = LightPalette.surfaceCard,
     onSurfaceVariant = LightPalette.textSecondary,
     outline = LightPalette.border,
+    outlineVariant = LightPalette.border,
     error = LightPalette.danger
 )
 
+private val PrismShapes = Shapes(
+    extraSmall = RoundedCornerShape(3.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(10.dp),
+    extraLarge = RoundedCornerShape(12.dp)
+)
+
 private val PrismTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 30.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.8).sp
+    ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.3).sp
+        lineHeight = 25.sp,
+        letterSpacing = (-0.45).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.1).sp
+        letterSpacing = (-0.2).sp
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
-        lineHeight = 18.sp
+        lineHeight = 18.sp,
+        letterSpacing = (-0.1).sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp
+        lineHeight = 20.sp,
+        letterSpacing = (-0.05).sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 17.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.1.sp
+        lineHeight = 15.sp,
+        letterSpacing = 0.15.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
         fontSize = 10.sp,
         lineHeight = 13.sp,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.6.sp
     )
 )
+
+object PrismRadius {
+    val micro = 4.dp
+    val control = 6.dp
+    val panel = 8.dp
+    val window = 10.dp
+    val sheet = 12.dp
+}
+
+object PrismType {
+    val monoMicro = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 9.5.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 0.8.sp
+    )
+    val monoIndex = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.4.sp
+    )
+    val sectionKicker = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 1.6.sp
+    )
+    val wordmark = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 3.2.sp
+    )
+}
 
 @Composable
 fun PrismWorkspaceTheme(
@@ -172,6 +244,7 @@ fun PrismWorkspaceTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = PrismTypography,
+            shapes = PrismShapes,
             content = content
         )
     }

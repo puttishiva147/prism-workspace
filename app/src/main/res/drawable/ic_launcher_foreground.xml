@@ -1,92 +1,19 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Subtle outer glass workspace frame strictly inside 66dp adaptive safe zone (24..84) -->
+    <!-- Precision-sheared optical prism triple-plane mark strictly inside 66dp adaptive safe zone (24..84) -->
+    <!-- Rear plane (pewter) -->
     <path
-        android:fillColor="#1AFFFFFF"
-        android:pathData="M30,24h48c3.31,0 6,2.69 6,6v48c0,3.31 -2.69,6 -6,6H30c-3.31,0 -6,-2.69 -6,-6V30c0,-3.31 2.69,-6 6,-6z" />
+        android:fillColor="#7F7B70"
+        android:pathData="M67.2,26L81.6,26L68.8,65.2L54.4,65.2z" />
+    <!-- Center plane (warm ivory) -->
     <path
-        android:fillColor="#0E1426"
-        android:pathData="M30,25.5h48c2.49,0 4.5,2.01 4.5,4.5v48c0,2.49 -2.01,4.5 -4.5,4.5H30c-2.49,0 -4.5,-2.01 -4.5,-4.5V30c0,-2.49 2.01,-4.5 4.5,-4.5z" />
-
-    <!-- Primary left vertical window pane (electric indigo-blue gradient) -->
-    <path android:pathData="M31.5,29.5h20.5c2.21,0 4,1.79 4,4v41c0,2.21 -1.79,4 -4,4H31.5c-2.21,0 -4,-1.79 -4,-4v-41c0,-2.21 1.79,-4 4,-4z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="56"
-                android:endY="78.5"
-                android:startX="27.5"
-                android:startY="29.5"
-                android:type="linear">
-                <item android:color="#7C9BFF" android:offset="0" />
-                <item android:color="#4F6DF5" android:offset="0.6" />
-                <item android:color="#3B4FE0" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle inner window controls & content lines on left pane -->
+        android:fillColor="#F4F1EA"
+        android:pathData="M53.6,33.4L69.6,33.4L56.8,72.6L40.8,72.6z" />
+    <!-- Leading calibrated plane (Signal Vermilion) -->
     <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M34,34.5a1.5,1.5 0,1 1,0,3a1.5,1.5 0,1 1,0,-3z" />
-    <path
-        android:fillColor="#88FFFFFF"
-        android:pathData="M39,34.5a1.5,1.5 0,1 1,0,3a1.5,1.5 0,1 1,0,-3z" />
-    <path
-        android:fillColor="#44FFFFFF"
-        android:pathData="M33.5,43h16c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5h-16c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5z" />
-    <path
-        android:fillColor="#2EFFFFFF"
-        android:pathData="M33.5,49.5h11c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5h-11c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5z" />
-    <!-- Top highlight sheen on primary pane -->
-    <path
-        android:fillColor="#33FFFFFF"
-        android:pathData="M31.5,29.5h20.5c1.1,0 2,0.4 2.7,1.1H28.8c0.7,-0.7 1.6,-1.1 2.7,-1.1z" />
-
-    <!-- Top-right window pane (luminous teal-mint gradient) -->
-    <path android:pathData="M63.5,29.5h13c2.21,0 4,1.79 4,4v14.5c0,2.21 -1.79,4 -4,4h-13c-2.21,0 -4,-1.79 -4,-4V33.5c0,-2.21 1.79,-4 4,-4z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="80.5"
-                android:endY="52"
-                android:startX="59.5"
-                android:startY="29.5"
-                android:type="linear">
-                <item android:color="#5EEAD4" android:offset="0" />
-                <item android:color="#2DD4BF" android:offset="0.55" />
-                <item android:color="#0D9488" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Crisp 4-point spark accent inside top-right pane -->
-    <path
-        android:fillColor="#E6FFFFFF"
-        android:pathData="M70,35.2L71.5,39.2L75.5,40.7L71.5,42.2L70,46.2L68.5,42.2L64.5,40.7L68.5,39.2z" />
-
-    <!-- Bottom-right window pane (warm violet-magenta gradient) -->
-    <path android:pathData="M63.5,56h13c2.21,0 4,1.79 4,4v14.5c0,2.21 -1.79,4 -4,4h-13c-2.21,0 -4,-1.79 -4,-4V60c0,-2.21 1.79,-4 4,-4z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="80.5"
-                android:endY="78.5"
-                android:startX="59.5"
-                android:startY="56"
-                android:type="linear">
-                <item android:color="#C4B5FD" android:offset="0" />
-                <item android:color="#8B5CF6" android:offset="0.6" />
-                <item android:color="#6D28D9" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Subtle geometric window dot pair on bottom-right pane -->
-    <path
-        android:fillColor="#D9FFFFFF"
-        android:pathData="M65.5,67.25m-2.75,0a2.75,2.75 0,1 1,5.5 0a2.75,2.75 0,1 1,-5.5 0" />
-    <path
-        android:fillColor="#80FFFFFF"
-        android:pathData="M74.5,67.25m-2.75,0a2.75,2.75 0,1 1,5.5 0a2.75,2.75 0,1 1,-5.5 0" />
+        android:fillColor="#FF5C28"
+        android:pathData="M40.8,40.8L54.4,40.8L41.6,80L28,80z" />
 </vector>

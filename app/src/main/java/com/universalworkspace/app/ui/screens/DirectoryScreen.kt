@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,33 +86,48 @@ fun DirectoryScreen(
             .fillMaxSize()
             .background(palette.background)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(palette.surface)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { viewModel.navigateTo(AppDestination.WORKSPACE) }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = palette.textPrimary)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("App Directory", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                Text(
-                    "Launch unlimited isolated accounts or add any HTTPS web app",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            }
-            OutlinedButton(
-                onClick = { showAddCustomDialog = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        Column(modifier = Modifier.fillMaxWidth().background(palette.surface)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Custom", style = MaterialTheme.typography.labelMedium)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "PRISM / INDEX",
+                        style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "${state.allPlatforms.size} APPLICATIONS · CUSTOM HTTPS SUPPORTED",
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        color = palette.textSecondary
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+                        .clickable { showAddCustomDialog = true },
+                    color = palette.accent,
+                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = palette.onAccent, modifier = Modifier.size(14.dp))
+                        Text(
+                            "CUSTOM",
+                            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.onAccent
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(6.dp))
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
         }
 
         OutlinedTextField(
@@ -180,11 +196,11 @@ fun DirectoryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        PlatformBadge("+", 0xFF6E8BFF, size = 40.dp, cornerRadius = 12.dp)
+                        PlatformBadge("+", 0xFFFF5C28, size = 40.dp, cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.control)
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Add Any Web Application", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                             Text(
-                                "Enter any HTTPS URL to save it to your directory with isolated account sessions.",
+                                "Enter any HTTPS URL to save it to your index with isolated account sessions.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
@@ -226,23 +242,29 @@ private fun PlatformCard(
     onDeleteCustom: (() -> Unit)?
 ) {
     val palette = PrismTheme.palette
-    val accent = Color(platform.accentColorHex)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel))
             .clickable { onAddWindow() },
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, palette.border)
+        color = palette.surface,
+        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel),
+        border = BorderStroke(1.dp, if (openCount > 0) palette.borderStrong else palette.border)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PlatformBadge(platform.monogram, platform.accentColorHex, size = 46.dp, cornerRadius = 13.dp, platformId = platform.id)
+                PlatformBadge(
+                    monogram = platform.monogram,
+                    accentColorHex = platform.accentColorHex,
+                    size = 42.dp,
+                    cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.control,
+                    platformId = platform.id,
+                    isActive = openCount > 0
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -257,22 +279,23 @@ private fun PlatformCard(
                         )
                         if (openCount > 0) {
                             Surface(
-                                color = accent.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(99.dp)
+                                color = palette.accentSoft,
+                                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro),
+                                border = BorderStroke(0.75.dp, palette.accent.copy(alpha = 0.5f))
                             ) {
                                 Text(
-                                    text = "$openCount open",
-                                    color = accent,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    text = "${openCount.toString().padStart(2, '0')} LIVE",
+                                    color = palette.accent,
+                                    style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
                     Text(
-                        text = UrlUtils.extractSafeHost(platform.url),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = UrlUtils.extractSafeHost(platform.url).uppercase(),
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
                         color = palette.textTertiary
                     )
                 }
@@ -283,13 +306,17 @@ private fun PlatformCard(
                 }
                 Button(
                     onClick = onAddWindow,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent.copy(alpha = 0.9f)),
-                    shape = RoundedCornerShape(10.dp)
+                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.surfaceCard,
+                        contentColor = palette.textPrimary
+                    ),
+                    border = BorderStroke(1.dp, palette.borderStrong),
+                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
                 ) {
-                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp), tint = palette.accent)
                     Spacer(Modifier.width(4.dp))
-                    Text("Add", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text("ADD", style = com.universalworkspace.app.ui.theme.PrismType.monoMicro, fontWeight = FontWeight.Bold)
                 }
             }
             Text(

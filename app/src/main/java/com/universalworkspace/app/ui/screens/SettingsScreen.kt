@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,20 +86,28 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(palette.background)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(palette.surface)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { viewModel.navigateTo(AppDestination.WORKSPACE) }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = palette.textPrimary)
+        Column(modifier = Modifier.fillMaxWidth().background(palette.surface)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "PRISM / SYSTEM",
+                        style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "ISOLATION ENGINE · LAYOUTS · MEMORY · PRIVACY",
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        color = palette.textSecondary
+                    )
+                }
+                StgBrandBadge()
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Settings & Privacy", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                Text("Isolation engine, layouts, memory, and per-account controls", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-            }
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
         }
 
         LazyColumn(
@@ -472,7 +481,7 @@ fun SettingsScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Version 1.0.0 · Universal Multi-Window Workspace",
+                                text = "Version 2.0.0 · Anodized Instrument Edition",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
@@ -622,20 +631,25 @@ private fun SettingsSection(
     val palette = PrismTheme.palette
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = palette.surfaceCard,
-        shape = RoundedCornerShape(18.dp),
+        color = palette.surface,
+        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel),
         border = BorderStroke(1.dp, palette.border)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(modifier = Modifier.size(4.dp).background(palette.accent))
+                Text(
+                    text = title.uppercase(),
+                    style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                    color = palette.textSecondary
+                )
+            }
             HorizontalDivider(color = palette.border)
             content()
         }

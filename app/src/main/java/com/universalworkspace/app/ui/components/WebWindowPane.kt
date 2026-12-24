@@ -97,11 +97,11 @@ fun WebWindowPane(
     var moreMenuExpanded by remember { mutableStateOf(false) }
 
     val borderColor = when {
-        isSplitPane && isFocused -> accent.copy(alpha = 0.78f)
-        isSplitPane -> palette.border
+        isSplitPane && isFocused -> palette.accent.copy(alpha = 0.85f)
+        isSplitPane -> palette.borderStrong
         else -> Color.Transparent
     }
-    val shape = if (isSplitPane) RoundedCornerShape(14.dp) else RoundedCornerShape(0.dp)
+    val shape = if (isSplitPane) RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel) else RoundedCornerShape(0.dp)
 
     Surface(
         modifier = modifier
@@ -109,23 +109,31 @@ fun WebWindowPane(
             .clickable(enabled = isSplitPane && !isFocused) { onFocus() },
         color = palette.background,
         shape = shape,
-        border = if (isSplitPane) BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor) else null
+        border = if (isSplitPane) BorderStroke(1.dp, borderColor) else null
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (isSplitPane || showCompactHeader) {
+                if (isSplitPane && isFocused) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(palette.accent)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(34.dp)
-                        .background(if (isFocused && isSplitPane) accent.copy(alpha = 0.10f) else palette.surface)
+                        .background(if (isFocused && isSplitPane) palette.surfaceElevated else palette.surface)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StatusDot(
                         status = if (runtime.lastError != null) WindowRuntimeStatus.ERROR else WindowRuntimeStatus.VISIBLE,
-                        size = 6.dp
+                        size = 5.dp
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         text = window.displayLabel,
                         style = MaterialTheme.typography.labelMedium,
@@ -277,8 +285,8 @@ fun WebWindowPane(
                     progress = { runtime.progress / 100f },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp),
-                    color = accent,
+                        .height(1.5.dp),
+                    color = palette.accent,
                     trackColor = palette.surface
                 )
             }

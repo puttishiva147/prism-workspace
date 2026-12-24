@@ -20,14 +20,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
@@ -164,53 +167,69 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val showBottomDock = state.destination != AppDestination.DOWNLOADS &&
+                val showNavChrome = state.destination != AppDestination.DOWNLOADS &&
                     !(state.destination == AppDestination.WORKSPACE && state.headerCollapsed)
 
-                Scaffold(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .safeDrawingPadding(),
-                    containerColor = palette.background,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        if (showBottomDock) {
-                            PrismBottomDock(
-                                current = state.destination,
-                                windowCount = state.windows.size,
-                                onNavigate = { viewModel.navigateTo(it) }
-                            )
+                        .background(palette.background)
+                        .safeDrawingPadding()
+                ) {
+                    val isWideLayout = maxWidth >= 600.dp
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = palette.background,
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        bottomBar = {
+                            if (showNavChrome && !isWideLayout) {
+                                PrismCommandBar(
+                                    current = state.destination,
+                                    windowCount = state.windows.size,
+                                    onNavigate = { viewModel.navigateTo(it) }
+                                )
+                            }
                         }
-                    }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    ) {
-                        Crossfade(targetState = state.destination, label = "prism_nav") { dest ->
-                            when (dest) {
-                                AppDestination.WORKSPACE -> WorkspaceScreen(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    darkModePreferred = darkPreferred
+                    ) { innerPadding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            if (showNavChrome && isWideLayout) {
+                                PrismVerticalRail(
+                                    current = state.destination,
+                                    windowCount = state.windows.size,
+                                    onNavigate = { viewModel.navigateTo(it) }
                                 )
-                                AppDestination.MANAGER -> WindowManagerScreen(
-                                    state = state,
-                                    viewModel = viewModel
-                                )
-                                AppDestination.DIRECTORY -> DirectoryScreen(
-                                    state = state,
-                                    viewModel = viewModel
-                                )
-                                AppDestination.SETTINGS -> SettingsScreen(
-                                    state = state,
-                                    viewModel = viewModel
-                                )
-                                AppDestination.DOWNLOADS -> DownloadsScreen(
-                                    state = state,
-                                    viewModel = viewModel
-                                )
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                Crossfade(targetState = state.destination, label = "prism_nav") { dest ->
+                                    when (dest) {
+                                        AppDestination.WORKSPACE -> WorkspaceScreen(
+                                            state = state,
+                                            viewModel = viewModel,
+                                            darkModePreferred = darkPreferred
+                                        )
+                                        AppDestination.MANAGER -> WindowManagerScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
+                                        AppDestination.DIRECTORY -> DirectoryScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
+                                        AppDestination.SETTINGS -> SettingsScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
+                                        AppDestination.DOWNLOADS -> DownloadsScreen(
+                                            state = state,
+                                            viewModel = viewModel
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -316,50 +335,60 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PrismBottomDock(
+private fun PrismCommandBar(
     current: AppDestination,
     windowCount: Int,
     onNavigate: (AppDestination) -> Unit
 ) {
     val palette = PrismTheme.palette
-    Surface(
-        color = palette.surface,
-        border = BorderStroke(0.5.dp, palette.border)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.surface)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.border)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .height(54.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DockItem(
-                label = "Workspace",
+            CommandTab(
+                label = "STAGE",
+                code = "01",
                 icon = Icons.Rounded.SpaceDashboard,
                 selected = current == AppDestination.WORKSPACE,
                 badge = null,
                 onClick = { onNavigate(AppDestination.WORKSPACE) },
                 modifier = Modifier.weight(1f)
             )
-            DockItem(
-                label = "Windows",
+            CommandTab(
+                label = "WINDOWS",
+                code = "02",
                 icon = Icons.Rounded.Layers,
                 selected = current == AppDestination.MANAGER,
-                badge = if (windowCount > 0) windowCount.toString() else null,
+                badge = if (windowCount > 0) windowCount.toString().padStart(2, '0') else null,
                 onClick = { onNavigate(AppDestination.MANAGER) },
                 modifier = Modifier.weight(1f)
             )
-            DockItem(
-                label = "Apps",
+            CommandTab(
+                label = "INDEX",
+                code = "03",
                 icon = Icons.Rounded.Apps,
                 selected = current == AppDestination.DIRECTORY,
                 badge = null,
                 onClick = { onNavigate(AppDestination.DIRECTORY) },
                 modifier = Modifier.weight(1f)
             )
-            DockItem(
-                label = "Settings",
+            CommandTab(
+                label = "SYSTEM",
+                code = "04",
                 icon = Icons.Rounded.Settings,
                 selected = current == AppDestination.SETTINGS,
                 badge = null,
@@ -371,8 +400,74 @@ private fun PrismBottomDock(
 }
 
 @Composable
-private fun DockItem(
+private fun PrismVerticalRail(
+    current: AppDestination,
+    windowCount: Int,
+    onNavigate: (AppDestination) -> Unit
+) {
+    val palette = PrismTheme.palette
+    Row(modifier = Modifier.fillMaxHeight().background(palette.surface)) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(68.dp)
+                .padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.universalworkspace.app.ui.components.PrismLogoMark(
+                size = 34.dp,
+                modifier = Modifier.clickable { onNavigate(AppDestination.WORKSPACE) }
+            )
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .size(width = 28.dp, height = 1.dp)
+                    .background(palette.borderStrong)
+            )
+            RailTab(
+                label = "STAGE",
+                icon = Icons.Rounded.SpaceDashboard,
+                selected = current == AppDestination.WORKSPACE,
+                badge = null,
+                onClick = { onNavigate(AppDestination.WORKSPACE) }
+            )
+            RailTab(
+                label = "WINS",
+                icon = Icons.Rounded.Layers,
+                selected = current == AppDestination.MANAGER,
+                badge = if (windowCount > 0) windowCount.toString().padStart(2, '0') else null,
+                onClick = { onNavigate(AppDestination.MANAGER) }
+            )
+            RailTab(
+                label = "INDEX",
+                icon = Icons.Rounded.Apps,
+                selected = current == AppDestination.DIRECTORY,
+                badge = null,
+                onClick = { onNavigate(AppDestination.DIRECTORY) }
+            )
+            Box(modifier = Modifier.weight(1f))
+            RailTab(
+                label = "SYS",
+                icon = Icons.Rounded.Settings,
+                selected = current == AppDestination.SETTINGS,
+                badge = null,
+                onClick = { onNavigate(AppDestination.SETTINGS) }
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(1.dp)
+                .background(palette.border)
+        )
+    }
+}
+
+@Composable
+private fun CommandTab(
     label: String,
+    code: String,
     icon: ImageVector,
     selected: Boolean,
     badge: String?,
@@ -380,48 +475,99 @@ private fun DockItem(
     modifier: Modifier = Modifier
 ) {
     val palette = PrismTheme.palette
-    val tint = if (selected) palette.accent else palette.textTertiary
-    Column(
+    val contentTint = if (selected) palette.textPrimary else palette.textTertiary
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) palette.accentSoft else Color.Transparent)
+            .height(54.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
-        Box {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(21.dp)
+        // Razor-sharp Signal Vermilion top datum bar for active state (no puffy pill blob!)
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(width = 28.dp, height = 2.dp)
+                    .background(palette.accent)
             )
-            if (badge != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(start = 12.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(if (selected) palette.accent else palette.borderStrong)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 6.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) palette.accent else contentTint,
+                    modifier = Modifier.size(17.dp)
+                )
+                if (badge != null) {
                     Text(
                         text = badge,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        color = if (selected) palette.accent else palette.textSecondary,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+            Text(
+                text = label,
+                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                color = contentTint,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                modifier = Modifier.padding(top = 3.dp)
+            )
         }
-        Text(
-            text = label,
-            color = tint,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        )
     }
 }
+
+@Composable
+private fun RailTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badge: String?,
+    onClick: () -> Unit
+) {
+    val palette = PrismTheme.palette
+    Row(
+        modifier = Modifier
+            .size(width = 60.dp, height = 50.dp)
+            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+            .background(if (selected) palette.surfaceElevated else Color.Transparent)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 2.dp, height = 22.dp)
+                .background(if (selected) palette.accent else Color.Transparent)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) palette.accent else palette.textTertiary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = badge ?: label,
+                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                color = if (selected) palette.textPrimary else palette.textTertiary,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
+    }
+}
+
 

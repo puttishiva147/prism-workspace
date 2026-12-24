@@ -115,8 +115,8 @@ fun WindowManagerScreen(
             FloatingActionButton(
                 onClick = { viewModel.navigateTo(AppDestination.DIRECTORY) },
                 containerColor = palette.accent,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(16.dp)
+                contentColor = palette.onAccent,
+                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add window")
             }
@@ -127,40 +127,50 @@ fun WindowManagerScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(palette.surface)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { viewModel.navigateTo(AppDestination.WORKSPACE) }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to workspace", tint = palette.textPrimary)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Window Manager", style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
-                    val metrics = state.poolMetrics
-                    Text(
-                        text = if (metrics != null) {
-                            "${state.windows.size} total · ${metrics.liveCount} warm · ${metrics.sleepingCount} saved · ${metrics.availableRamMb} MB free"
-                        } else {
-                            "${state.windows.size} isolated workspace window(s)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.sleepHiddenWindowsNow() },
-                    enabled = state.windows.size > 1
+            // Editorial Instrument Top Bar
+            Column(modifier = Modifier.fillMaxWidth().background(palette.surface)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Rounded.Bedtime,
-                        contentDescription = "Sleep hidden windows",
-                        tint = palette.accent
-                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "PRISM / WINDOWS",
+                            style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                            color = palette.accent
+                        )
+                        val metrics = state.poolMetrics
+                        Text(
+                            text = if (metrics != null) {
+                                "${state.windows.size.toString().padStart(2, '0')} TOTAL · ${metrics.liveCount} WARM · ${metrics.availableRamMb} MB FREE"
+                            } else {
+                                "${state.windows.size.toString().padStart(2, '0')} ISOLATED SESSIONS"
+                            },
+                            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+                            .clickable(enabled = state.windows.size > 1) { viewModel.sleepHiddenWindowsNow() },
+                        color = palette.surfaceCard,
+                        border = BorderStroke(1.dp, palette.borderStrong),
+                        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Bedtime, "Sleep hidden", tint = palette.textSecondary, modifier = Modifier.size(14.dp))
+                            Text("SLEEP", style = com.universalworkspace.app.ui.theme.PrismType.monoMicro, color = palette.textPrimary)
+                        }
+                    }
                 }
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             }
 
             OutlinedTextField(
@@ -343,13 +353,17 @@ private fun WindowManagerCard(
             .fillMaxWidth()
             .zIndex(if (isDragging) 10f else 0f)
             .offset { IntOffset(0, dragOffsetY.roundToInt()) }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel))
             .clickable { onOpen() },
-        color = if (isDragging) palette.surfaceElevated else if (isActive) accent.copy(alpha = 0.08f) else palette.surfaceCard,
-        shape = RoundedCornerShape(16.dp),
+        color = if (isDragging) palette.surfaceElevated else palette.surface,
+        shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel),
         border = BorderStroke(
-            width = if (isDragging || isActive) 1.6.dp else 1.dp,
-            color = if (isDragging) palette.accent else if (isActive) accent.copy(alpha = 0.7f) else palette.border
+            width = 1.dp,
+            color = when {
+                isDragging -> palette.accent
+                isActive -> palette.accent.copy(alpha = 0.78f)
+                else -> palette.border
+            }
         )
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -382,7 +396,14 @@ private fun WindowManagerCard(
                         )
                     }
                 }
-                PlatformBadge(monogram, window.accentColorHex, size = 42.dp, cornerRadius = 12.dp, platformId = window.platformId)
+                PlatformBadge(
+                    monogram = monogram,
+                    accentColorHex = window.accentColorHex,
+                    size = 40.dp,
+                    cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.control,
+                    platformId = window.platformId,
+                    isActive = isActive
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

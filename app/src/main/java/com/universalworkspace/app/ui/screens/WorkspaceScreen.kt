@@ -273,123 +273,138 @@ private fun WorkspaceHeaderBar(
     onCollapse: () -> Unit
 ) {
     val palette = PrismTheme.palette
-    Surface(
-        color = palette.surface,
-        border = BorderStroke(0.5.dp, palette.border)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.surface)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .height(54.dp)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Clean Brand / Active Window identity (tap to open Window Manager)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        if (activeWindow != null) onOpenManager() else onOpenDirectory()
-                    }
-                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (activeWindow != null) {
+            if (activeWindow != null) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
+                        .clickable { onOpenManager() }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     PlatformBadge(
                         monogram = PlatformCatalog.monogramForName(activeWindow.title),
                         accentColorHex = activeWindow.accentColorHex,
-                        size = 34.dp,
-                        cornerRadius = 10.dp,
-                        platformId = activeWindow.platformId
+                        size = 32.dp,
+                        cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.control,
+                        platformId = activeWindow.platformId,
+                        isActive = true
                     )
-                } else {
-                    PrismLogoMark(size = 34.dp)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = activeWindow?.title ?: "Prism Workspace",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = when {
-                                activeWindow != null && activeWindow.accountLabel.isNotBlank() ->
-                                    activeWindow.accountLabel
-                                activeWindow != null ->
-                                    activeWindow.safeHost.ifBlank { "Private session" }
-                                else -> "from STG · Separate accounts"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary,
+                            text = activeWindow.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (activeWindow != null && isMultiProfileSupported) {
-                            IsolationPill(profileTag = "Isolated")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = activeWindow.accountLabel.ifBlank {
+                                    activeWindow.safeHost.ifBlank { "SESSION" }
+                                }.uppercase(),
+                                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isMultiProfileSupported) {
+                                IsolationPill(profileTag = "P·${activeWindow.shortProfileTag.take(4)}")
+                            }
                         }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onOpenDirectory() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PrismLogoMark(size = 30.dp)
+                    Column {
+                        Text(
+                            text = "PRISM",
+                            style = com.universalworkspace.app.ui.theme.PrismType.wordmark,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "MULTI-WINDOW WORKSPACE · STG",
+                            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                            color = palette.textTertiary
+                        )
                     }
                 }
             }
 
             if (isMaximized) {
-                IconButton(onClick = onRestoreSplit, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.CloseFullscreen, "Exit maximize", tint = palette.accent, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onRestoreSplit, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.CloseFullscreen, "Exit maximize", tint = palette.accent, modifier = Modifier.size(18.dp))
                 }
             }
 
-            // Clear Split-Screen layout pill
+            // Sharp architectural layout trigger
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control))
                     .clickable { onOpenLayoutPicker() },
-                color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accentSoft else palette.surfaceCard,
+                color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.surfaceCard,
                 border = BorderStroke(
                     1.dp,
-                    if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent.copy(alpha = 0.65f) else palette.border
+                    if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.borderStrong
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Splitscreen,
-                        contentDescription = "Split screen layout",
-                        tint = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.textPrimary,
-                        modifier = Modifier.size(16.dp)
+                        contentDescription = "Layout mode",
+                        tint = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.onAccent else palette.textPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (layoutMode == WorkspaceLayoutMode.SINGLE) "Split" else layoutMode.shortLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.accent else palette.textPrimary
+                        text = if (layoutMode == WorkspaceLayoutMode.SINGLE) "LAYOUT" else layoutMode.shortLabel.uppercase(),
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        fontWeight = FontWeight.Bold,
+                        color = if (layoutMode != WorkspaceLayoutMode.SINGLE) palette.onAccent else palette.textPrimary
                     )
                 }
             }
 
-            // Focus mode collapse button (only when windows are open)
             if (windowCount > 0) {
-                IconButton(onClick = onCollapse, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Rounded.KeyboardArrowUp,
                         "Full-screen focus mode",
                         tint = palette.textTertiary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
     }
 }
 
@@ -415,127 +430,135 @@ private fun WindowIndicatorStrip(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.surface.copy(alpha = 0.9f))
-            .then(
-                if (gestureEnabled && windows.size > 1) {
-                    Modifier.pointerInput(windows.size, activeWindowId) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragAccum = 0f },
-                            onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
-                            onDragEnd = {
-                                if (dragAccum < -90f) onSwipeDelta(1)
-                                else if (dragAccum > 90f) onSwipeDelta(-1)
-                                dragAccum = 0f
-                            }
-                        )
+    Column(modifier = Modifier.fillMaxWidth().background(palette.background)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .then(
+                    if (gestureEnabled && windows.size > 1) {
+                        Modifier.pointerInput(windows.size, activeWindowId) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragAccum = 0f },
+                                onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
+                                onDragEnd = {
+                                    if (dragAccum < -90f) onSwipeDelta(1)
+                                    else if (dragAccum > 90f) onSwipeDelta(-1)
+                                    dragAccum = 0f
+                                }
+                            )
+                        }
+                    } else {
+                        Modifier
                     }
-                } else {
-                    Modifier
-                }
-            )
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (windows.size > 1) {
-            IconButton(
-                onClick = { onSwipeDelta(-1) },
-                enabled = activeIndex > 0,
-                modifier = Modifier.size(26.dp)
-            ) {
-                Icon(
-                    Icons.Rounded.ChevronLeft,
-                    contentDescription = "Previous window",
-                    tint = if (activeIndex > 0) palette.textSecondary else palette.border,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        LazyRow(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            itemsIndexed(windows, key = { _, w -> w.id }) { _, win ->
-                val isActive = win.id == activeWindowId
-                val isVisible = win.id in visibleWindowIds
-                val accent = Color(win.accentColorHex)
-                val status = runtimeMap[win.id]?.status ?: WindowRuntimeStatus.IDLE
-
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { onSelectWindow(win.id) },
-                    color = when {
-                        isActive -> accent.copy(alpha = 0.20f)
-                        isVisible -> palette.accentSoft
-                        else -> palette.surfaceCard
-                    },
-                    border = BorderStroke(
-                        width = if (isActive) 1.2.dp else 0.7.dp,
-                        color = when {
-                            isActive -> accent.copy(alpha = 0.85f)
-                            isVisible -> palette.accent.copy(alpha = 0.45f)
-                            else -> palette.border
-                        }
-                    ),
-                    shape = RoundedCornerShape(99.dp)
+            if (windows.size > 1) {
+                IconButton(
+                    onClick = { onSwipeDelta(-1) },
+                    enabled = activeIndex > 0,
+                    modifier = Modifier.size(28.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        StatusDot(status = status, size = 6.dp)
-                        Text(
-                            text = win.displayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isActive) palette.textPrimary else palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous window",
+                        tint = if (activeIndex > 0) palette.textSecondary else palette.borderStrong,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
-            item {
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { onAddClick() },
-                    color = palette.surfaceCard,
-                    border = BorderStroke(0.7.dp, palette.border),
-                    shape = RoundedCornerShape(99.dp)
-                ) {
+            LazyRow(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(windows, key = { _, w -> w.id }) { idx, win ->
+                    val isActive = win.id == activeWindowId
+                    val isVisible = win.id in visibleWindowIds
+                    val status = runtimeMap[win.id]?.status ?: WindowRuntimeStatus.IDLE
+                    val indexLabel = (idx + 1).toString().padStart(2, '0')
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(if (isActive) palette.surfaceElevated else Color.Transparent)
+                            .clickable { onSelectWindow(win.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = indexLabel,
+                                style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                color = if (isActive) palette.accent else palette.textTertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            StatusDot(status = status, size = 4.5.dp)
+                            Text(
+                                text = win.displayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    isActive -> palette.textPrimary
+                                    isVisible -> palette.textSecondary
+                                    else -> palette.textTertiary
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(palette.accent)
+                            )
+                        }
+                    }
+                }
+                item {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(26.dp)
+                            .padding(start = 4.dp)
+                            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+                            .border(0.75.dp, palette.borderStrong, RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+                            .clickable { onAddClick() }
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(Icons.Rounded.Add, null, tint = palette.accent, modifier = Modifier.size(13.dp))
-                        Text("New", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                        Text("NEW", style = com.universalworkspace.app.ui.theme.PrismType.monoMicro, color = palette.textPrimary)
                     }
                 }
             }
-        }
-        if (windows.size > 1) {
-            IconButton(
-                onClick = { onSwipeDelta(1) },
-                enabled = activeIndex < windows.lastIndex,
-                modifier = Modifier.size(26.dp)
-            ) {
-                Icon(
-                    Icons.Rounded.ChevronRight,
-                    contentDescription = "Next window",
-                    tint = if (activeIndex < windows.lastIndex) palette.textSecondary else palette.border,
-                    modifier = Modifier.size(16.dp)
-                )
+            if (windows.size > 1) {
+                IconButton(
+                    onClick = { onSwipeDelta(1) },
+                    enabled = activeIndex < windows.lastIndex,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "Next window",
+                        tint = if (activeIndex < windows.lastIndex) palette.textSecondary else palette.borderStrong,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
     }
 }
 
@@ -997,126 +1020,170 @@ private fun EmptyWorkspaceOnboarding(
     val palette = PrismTheme.palette
     val featured = remember { PlatformCatalog.builtInPlatforms.take(6) }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .background(palette.background)
     ) {
-        PrismLogoMark(size = 76.dp)
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Prism Workspace",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary,
-                textAlign = TextAlign.Center
-            )
-            StgBrandBadge()
-            Text(
-                text = "Use multiple AI apps and separate accounts side-by-side in one clean Android workspace.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FeatureHighlightChip("Separate Logins", palette.success, Modifier.weight(1f))
-            FeatureHighlightChip("2–4× Split", palette.accent, Modifier.weight(1f))
-            FeatureHighlightChip("Saved Sessions", palette.warning, Modifier.weight(1f))
-        }
+        val columns = if (maxWidth >= 600.dp) 3 else 2
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Text(
-                text = "Tap an app to open a window",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textSecondary
-            )
-            featured.chunked(2).forEach { pair ->
+            // Editorial masthead
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                PrismLogoMark(size = 48.dp)
+                StgBrandBadge()
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "MULTI-ACCOUNT INSTRUMENT",
+                    style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                    color = palette.accent
+                )
+                Text(
+                    text = "Independent sessions.\nSimultaneous control.",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "Operate multiple Claude, ChatGPT, Gemini, and custom web applications side-by-side inside isolated Chromium storage partitions.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+            }
+
+            // Crisp architectural spec strip (zero puffy rounded pills!)
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SpecCell("ISOLATION", "Per-window profile", Modifier.weight(1f))
+                SpecCell("LAYOUTS", "Free · 2 · 3 · 2×2", Modifier.weight(1f))
+                SpecCell("PERSIST", "On-device only", Modifier.weight(1f))
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+
+            // Quick launch directory index
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    pair.forEach { platform ->
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onQuickAdd(platform) },
-                            color = palette.surfaceCard,
-                            border = BorderStroke(1.dp, palette.border),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Text(
+                        text = "01 / QUICK LAUNCH",
+                        style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                        color = palette.textTertiary
+                    )
+                    Text(
+                        text = "TAP TO SPAWN",
+                        style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                        color = palette.textTertiary
+                    )
+                }
+
+                featured.chunked(columns).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { platform ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel))
+                                    .clickable { onQuickAdd(platform) },
+                                color = palette.surface,
+                                border = BorderStroke(1.dp, palette.border),
+                                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel)
                             ) {
-                                PlatformBadge(
-                                    monogram = platform.monogram,
-                                    accentColorHex = platform.accentColorHex,
-                                    size = 38.dp,
-                                    cornerRadius = 11.dp,
-                                    platformId = platform.id
-                                )
-                                Text(
-                                    text = platform.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PlatformBadge(
+                                        monogram = platform.monogram,
+                                        accentColorHex = platform.accentColorHex,
+                                        size = 34.dp,
+                                        cornerRadius = com.universalworkspace.app.ui.theme.PrismRadius.control,
+                                        platformId = platform.id
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = platform.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = platform.category.name,
+                                            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+                                            color = palette.textTertiary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
+                        }
+                        repeat(columns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
             Button(
                 onClick = onBrowseDirectory,
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.control),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent
+                )
             ) {
-                Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Apps, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Open App Directory")
+                Text(
+                    "OPEN FULL INDEX & CUSTOM URLS",
+                    style = com.universalworkspace.app.ui.theme.PrismType.monoIndex,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FeatureHighlightChip(text: String, color: Color, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = color.copy(alpha = 0.1f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(0.8.dp, color.copy(alpha = 0.35f))
-    ) {
+private fun SpecCell(label: String, value: String, modifier: Modifier = Modifier) {
+    val palette = PrismTheme.palette
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = text,
-            color = color,
-            style = MaterialTheme.typography.labelSmall,
+            text = label,
+            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
+            color = palette.textTertiary
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
+            color = palette.textPrimary,
             maxLines = 1,
-            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

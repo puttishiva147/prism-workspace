@@ -27,7 +27,7 @@ object PlatformCatalog {
             name = "Google Gemini",
             url = "https://gemini.google.com",
             category = AppCategory.AI,
-            accentColorHex = 0xFF6E8BFF,
+            accentColorHex = 0xFFF4F1EA,
             monogram = "Ge",
             description = "Google's multimodal AI workspace.",
             compatibilityNote = "Google may block embedded WebView sign-in (disallowed_useragent). Standard browser fallback is available."
@@ -97,7 +97,7 @@ object PlatformCatalog {
             name = "GitHub",
             url = "https://github.com",
             category = AppCategory.PRODUCTIVITY,
-            accentColorHex = 0xFFA78BFA,
+            accentColorHex = 0xFF9A9689,
             monogram = "GH",
             description = "Repositories, pull requests, and issue triage side-by-side with AI assistants.",
             compatibilityNote = "Full code review support; passkeys may require system browser."
@@ -145,16 +145,16 @@ object PlatformCatalog {
     )
 
     val customColorPalette: List<Long> = listOf(
-        0xFF6E8BFF, // Indigo
-        0xFF4CD4B0, // Mint Cyan
-        0xFFD97757, // Terracotta
-        0xFF10A37F, // Emerald
-        0xFFA78BFA, // Violet
-        0xFF38BDF8, // Sky
-        0xFFF97316, // Amber Orange
-        0xFFF43F5E, // Rose
-        0xFFEAB308, // Gold
-        0xFF94A3B8  // Slate
+        0xFFFF5C28, // Signal Vermilion
+        0xFFD9A441, // Warm Brass
+        0xFF86B87A, // Oxidized Sage
+        0xFFF4F1EA, // Warm Ivory
+        0xFFC97B63, // Terracotta Clay
+        0xFF7B9095, // Brushed Steel
+        0xFF9F8672, // Raw Umber
+        0xFFE5484D, // Crimson Signal
+        0xFF9A9689, // Anodized Stone
+        0xFF5A5851  // Charcoal Pewter
     )
 
     fun findById(id: String, customPlatforms: List<PlatformSpec> = emptyList()): PlatformSpec? {

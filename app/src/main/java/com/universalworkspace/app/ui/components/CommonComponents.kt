@@ -85,22 +85,24 @@ fun PlatformBadge(
     monogram: String,
     accentColorHex: Long,
     size: Dp = 36.dp,
-    cornerRadius: Dp = 10.dp,
-    platformId: String = ""
+    cornerRadius: Dp = com.universalworkspace.app.ui.theme.PrismRadius.control,
+    platformId: String = "",
+    isActive: Boolean = false
 ) {
     PlatformLogo(
         platformId = platformId,
         monogram = monogram,
         accentColorHex = accentColorHex,
         size = size,
-        cornerRadius = cornerRadius
+        cornerRadius = cornerRadius,
+        isActive = isActive
     )
 }
 
 @Composable
 fun StatusDot(
     status: WindowRuntimeStatus,
-    size: Dp = 7.dp
+    size: Dp = 5.dp
 ) {
     val palette = PrismTheme.palette
     val color = when (status) {
@@ -113,7 +115,7 @@ fun StatusDot(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(1.dp))
             .background(color)
     )
 }
@@ -128,10 +130,10 @@ fun IsolationPill(
     val tint = if (isIsolated) palette.success else palette.warning
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(99.dp))
-            .background(tint.copy(alpha = 0.12f))
-            .border(0.5.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(99.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+            .background(palette.surface)
+            .border(0.75.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.micro))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -142,10 +144,9 @@ fun IsolationPill(
             modifier = Modifier.size(9.dp)
         )
         Text(
-            text = if (isIsolated) profileTag else "NO ISOLATION",
+            text = if (isIsolated) profileTag.uppercase() else "SHARED",
             color = tint,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = com.universalworkspace.app.ui.theme.PrismType.monoMicro,
             maxLines = 1
         )
     }
@@ -202,22 +203,28 @@ fun LayoutPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = palette.surfaceElevated,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        shape = RoundedCornerShape(topStart = com.universalworkspace.app.ui.theme.PrismRadius.sheet, topEnd = com.universalworkspace.app.ui.theme.PrismRadius.sheet)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Multi-Window Layout",
+                text = "PRISM / LAYOUT MODE",
+                style = com.universalworkspace.app.ui.theme.PrismType.sectionKicker,
+                color = palette.accent
+            )
+            Text(
+                text = "Configure Workspace Geometry",
                 style = MaterialTheme.typography.headlineSmall,
                 color = palette.textPrimary
             )
             Text(
-                text = "Operate multiple isolated accounts simultaneously with draggable split dividers.",
+                text = "Switch between focus, floating freeform, or simultaneous split panes without reloading active sessions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary
             )
@@ -228,17 +235,17 @@ fun LayoutPickerSheet(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel))
                         .clickable {
                             onSelect(mode)
                             onDismiss()
                         },
-                    color = if (selected) palette.accentSoft else palette.surfaceCard,
+                    color = if (selected) palette.accentSoft else palette.surface,
                     border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
+                        width = 1.dp,
                         color = if (selected) palette.accent else palette.border
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(com.universalworkspace.app.ui.theme.PrismRadius.panel)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

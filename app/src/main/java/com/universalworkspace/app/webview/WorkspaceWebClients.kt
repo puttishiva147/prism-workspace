@@ -101,7 +101,7 @@ fun configureIsolatedWebViewSettings(
         WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkModePreferred)
     }
 
-    webView.setBackgroundColor(if (darkModePreferred) Color.parseColor("#0B0D12") else Color.WHITE)
+    webView.setBackgroundColor(if (darkModePreferred) Color.parseColor("#0C0C0B") else Color.parseColor("#F3F1EB"))
     webView.isVerticalScrollBarEnabled = true
     webView.isHorizontalScrollBarEnabled = true
     webView.layoutParams = ViewGroup.LayoutParams(

@@ -125,7 +125,7 @@ class WorkspaceRepository(private val database: WorkspaceDatabase) {
         name: String,
         url: String,
         category: AppCategory = AppCategory.CUSTOM,
-        accentColorHex: Long = 0xFF6E8BFF,
+        accentColorHex: Long = 0xFFFF5C28,
         description: String = ""
     ): PlatformSpec? {
         val normalizedUrl = UrlUtils.normalizeUserUrl(url) ?: return null
