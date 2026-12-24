@@ -89,6 +89,7 @@ import com.universalworkspace.app.ui.components.LayoutPickerSheet
 import com.universalworkspace.app.ui.components.PlatformBadge
 import com.universalworkspace.app.ui.components.PrismLogoMark
 import com.universalworkspace.app.ui.components.StatusDot
+import com.universalworkspace.app.ui.components.StgBrandBadge
 import com.universalworkspace.app.ui.components.UnsupportedWebViewBanner
 import com.universalworkspace.app.ui.components.WebWindowPane
 import com.universalworkspace.app.ui.theme.PrismTheme
@@ -206,6 +207,16 @@ fun WorkspaceScreen(
                     multiProfileSupported = multiProfileSupported,
                     onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
                 )
+            } else if (state.preferences.currentLayout == WorkspaceLayoutMode.FREEFORM) {
+                FreeformWorkspaceView(
+                    windows = state.windows,
+                    boundsMap = state.freeformBounds,
+                    activeWindowId = activeWindow?.id,
+                    runtimeMap = state.runtimeMap,
+                    darkModePreferred = darkModePreferred,
+                    viewModel = viewModel,
+                    onOpenExternal = { url -> viewModel.openInCustomTab(context, url) }
+                )
             } else {
                 SplitWorkspaceContent(
                     visibleWindows = state.effectiveVisibleWindows,
@@ -315,7 +326,7 @@ private fun WorkspaceHeaderBar(
                                     activeWindow.accountLabel
                                 activeWindow != null ->
                                     activeWindow.safeHost.ifBlank { "Private session" }
-                                else -> "Separate accounts, one app"
+                                else -> "from STG · Separate accounts"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary,
@@ -766,7 +777,7 @@ private fun SplitWorkspaceContent(
         val totalHeightPx = with(density) { maxHeight.toPx() }
 
         when (layoutMode) {
-            WorkspaceLayoutMode.SINGLE -> paneOrPlaceholder(0, Modifier.fillMaxSize())
+            WorkspaceLayoutMode.SINGLE, WorkspaceLayoutMode.FREEFORM -> paneOrPlaceholder(0, Modifier.fillMaxSize())
 
             WorkspaceLayoutMode.SPLIT_2_VERTICAL -> Column(Modifier.fillMaxSize()) {
                 paneOrPlaceholder(0, Modifier.weight(ratios.primarySplit).fillMaxWidth())
@@ -925,7 +936,7 @@ private fun HorizontalSplitHandle(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(10.dp)
+            .height(16.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = onDragEnd,
@@ -939,8 +950,8 @@ private fun HorizontalSplitHandle(
     ) {
         Box(
             modifier = Modifier
-                .width(42.dp)
-                .height(4.dp)
+                .width(52.dp)
+                .height(4.5.dp)
                 .clip(RoundedCornerShape(99.dp))
                 .background(palette.dividerHandle)
         )
@@ -956,7 +967,7 @@ private fun VerticalSplitHandle(
     Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(10.dp)
+            .width(16.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = onDragEnd,
@@ -970,8 +981,8 @@ private fun VerticalSplitHandle(
     ) {
         Box(
             modifier = Modifier
-                .width(4.dp)
-                .height(42.dp)
+                .width(4.5.dp)
+                .height(52.dp)
                 .clip(RoundedCornerShape(99.dp))
                 .background(palette.dividerHandle)
         )
@@ -1004,6 +1015,7 @@ private fun EmptyWorkspaceOnboarding(
                 color = palette.textPrimary,
                 textAlign = TextAlign.Center
             )
+            StgBrandBadge()
             Text(
                 text = "Use multiple AI apps and separate accounts side-by-side in one clean Android workspace.",
                 style = MaterialTheme.typography.bodyMedium,

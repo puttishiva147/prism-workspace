@@ -296,6 +296,22 @@ private fun LayoutPreviewGlyph(
         WorkspaceLayoutMode.SINGLE -> Box(boxMod) {
             Box(Modifier.fillMaxSize().background(cellBg, cellShape))
         }
+        WorkspaceLayoutMode.FREEFORM -> Box(boxMod) {
+            Box(
+                Modifier
+                    .size(width = 20.dp, height = 14.dp)
+                    .align(Alignment.TopStart)
+                    .background(cellBg, cellShape)
+                    .border(0.7.dp, tint, cellShape)
+            )
+            Box(
+                Modifier
+                    .size(width = 20.dp, height = 14.dp)
+                    .align(Alignment.BottomEnd)
+                    .background(tint.copy(alpha = 0.55f), cellShape)
+                    .border(0.7.dp, tint, cellShape)
+            )
+        }
         WorkspaceLayoutMode.SPLIT_2_VERTICAL -> Column(boxMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(cellBg, cellShape))
             Box(Modifier.weight(1f).fillMaxWidth().background(cellBg, cellShape))

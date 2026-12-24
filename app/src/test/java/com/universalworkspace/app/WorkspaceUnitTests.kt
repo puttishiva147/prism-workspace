@@ -1,6 +1,8 @@
 package com.universalworkspace.app
 
 import com.universalworkspace.app.data.AppCategory
+import com.universalworkspace.app.data.FreeformBoundsCodec
+import com.universalworkspace.app.data.FreeformWindowBounds
 import com.universalworkspace.app.data.LayoutMath
 import com.universalworkspace.app.data.MemoryBudgetMode
 import com.universalworkspace.app.data.PlatformCatalog
@@ -165,5 +167,26 @@ class WorkspaceUnitTests {
         assertEquals("Claude · Account 1", base.displayLabel)
         assertEquals("Claude", base.copy(accountLabel = "").displayLabel)
         assertEquals("claude.ai", base.safeHost)
+    }
+
+    @Test
+    fun `freeform bounds codec roundtrips safely and clamps invalid coordinates`() {
+        val original = mapOf(
+            "w1" to FreeformWindowBounds(x = 0.1f, y = 0.2f, width = 0.6f, height = 0.5f, zIndex = 3, isMinimized = false),
+            "w2" to FreeformWindowBounds(x = 0.3f, y = 0.4f, width = 0.5f, height = 0.4f, zIndex = 1, isMinimized = true)
+        )
+        val encoded = FreeformBoundsCodec.encode(original)
+        val decoded = FreeformBoundsCodec.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals(0.1f, decoded["w1"]!!.x, 0.001f)
+        assertEquals(3, decoded["w1"]!!.zIndex)
+        assertFalse(decoded["w1"]!!.isMinimized)
+        assertTrue(decoded["w2"]!!.isMinimized)
+
+        val clamped = FreeformWindowBounds(x = -5f, y = 99f, width = 0.02f, height = Float.NaN).clamped()
+        assertEquals(FreeformWindowBounds.MIN_WIDTH, clamped.width, 0.001f)
+        assertTrue(clamped.height >= FreeformWindowBounds.MIN_HEIGHT)
+        assertTrue(clamped.y <= 1f)
+        assertEquals(4, WorkspaceLayoutMode.FREEFORM.paneCount)
     }
 }

@@ -63,6 +63,8 @@ import com.universalworkspace.app.data.ThemeMode
 import com.universalworkspace.app.data.WorkspaceLayoutMode
 import com.universalworkspace.app.data.WorkspaceWindow
 import com.universalworkspace.app.ui.components.IsolationPill
+import com.universalworkspace.app.ui.components.PrismLogoMark
+import com.universalworkspace.app.ui.components.StgBrandBadge
 import com.universalworkspace.app.ui.components.UnsupportedWebViewBanner
 import com.universalworkspace.app.ui.theme.PrismTheme
 import java.text.DateFormat
@@ -440,6 +442,41 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
+                        }
+                    }
+                }
+            }
+
+            // About & STG Branding
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = palette.surfaceCard,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        PrismLogoMark(size = 46.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Prism Workspace",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Version 1.0.0 · Universal Multi-Window Workspace",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                            StgBrandBadge()
                         }
                     }
                 }

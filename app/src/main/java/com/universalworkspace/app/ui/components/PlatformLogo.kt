@@ -3,10 +3,15 @@ package com.universalworkspace.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -346,3 +351,46 @@ fun PlatformLogo(
         }
     }
 }
+
+/**
+ * Clean, understated "from STG" creator signature pill.
+ */
+@Composable
+fun StgBrandBadge(
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(99.dp))
+            .background(Color(0x1F6E8BFF))
+            .border(0.8.dp, Color(0x4D6E8BFF), RoundedCornerShape(99.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF7C9BFF), Color(0xFF4CD4B0))
+                    )
+                )
+        )
+        Text(
+            text = "from ",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF9AA7BD),
+            fontWeight = FontWeight.Normal
+        )
+        Text(
+            text = "STG",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFF1F5F9),
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp
+        )
+    }
+}
+

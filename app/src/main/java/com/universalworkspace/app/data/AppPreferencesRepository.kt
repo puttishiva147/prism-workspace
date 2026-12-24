@@ -34,6 +34,7 @@ data class AppPreferences(
     val primaryRatio: Float = 0.5f,
     val secondaryRatio: Float = 0.5f,
     val tertiaryRatio: Float = 0.5f,
+    val freeformBoundsRaw: String = "",
     val privacyNoticeAccepted: Boolean = false
 )
 
@@ -57,6 +58,7 @@ class AppPreferencesRepository(private val context: Context) {
         val PRIMARY_RATIO = floatPreferencesKey("primary_ratio")
         val SECONDARY_RATIO = floatPreferencesKey("secondary_ratio")
         val TERTIARY_RATIO = floatPreferencesKey("tertiary_ratio")
+        val FREEFORM_BOUNDS = stringPreferencesKey("freeform_bounds_v1")
         val PRIVACY_ACCEPTED = booleanPreferencesKey("privacy_notice_accepted")
     }
 
@@ -83,6 +85,7 @@ class AppPreferencesRepository(private val context: Context) {
             primaryRatio = LayoutMath.clampRatio(prefs[Keys.PRIMARY_RATIO] ?: 0.5f),
             secondaryRatio = LayoutMath.clampRatio(prefs[Keys.SECONDARY_RATIO] ?: 0.5f),
             tertiaryRatio = LayoutMath.clampRatio(prefs[Keys.TERTIARY_RATIO] ?: 0.5f),
+            freeformBoundsRaw = prefs[Keys.FREEFORM_BOUNDS].orEmpty(),
             privacyNoticeAccepted = prefs[Keys.PRIVACY_ACCEPTED] ?: false
         )
     }
@@ -154,6 +157,10 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.SECONDARY_RATIO] = clamped.secondarySplit
             it[Keys.TERTIARY_RATIO] = clamped.tertiarySplit
         }
+    }
+
+    suspend fun setFreeformBoundsRaw(raw: String) {
+        context.prismDataStore.edit { it[Keys.FREEFORM_BOUNDS] = raw }
     }
 
     suspend fun acceptPrivacyNotice() {

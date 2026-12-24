@@ -12,6 +12,7 @@ enum class ThemeMode(val label: String) {
 
 enum class WorkspaceLayoutMode(val label: String, val paneCount: Int, val shortLabel: String) {
     SINGLE("Single Focus", 1, "1×1"),
+    FREEFORM("Freeform Floating", 4, "Free"),
     SPLIT_2_VERTICAL("Split Top / Bottom", 2, "2↕"),
     SPLIT_2_HORIZONTAL("Split Side by Side", 2, "2↔"),
     SPLIT_3_TOP_WIDE("3-Pane Top Wide", 3, "3⊤"),
@@ -224,3 +225,76 @@ object UrlUtils {
         return cleaned.ifBlank { "download_${System.currentTimeMillis()}" }.take(120)
     }
 }
+
+/**
+ * Normalized (0..1 relative to canvas) geometry for freely movable, resizable floating windows.
+ */
+data class FreeformWindowBounds(
+    val x: Float = 0.04f,
+    val y: Float = 0.04f,
+    val width: Float = 0.86f,
+    val height: Float = 0.56f,
+    val zIndex: Int = 0,
+    val isMinimized: Boolean = false
+) {
+    fun clamped(): FreeformWindowBounds {
+        val w = width.takeIf { !it.isNaN() && !it.isInfinite() }?.coerceIn(MIN_WIDTH, 1f) ?: 0.86f
+        val h = height.takeIf { !it.isNaN() && !it.isInfinite() }?.coerceIn(MIN_HEIGHT, 1f) ?: 0.56f
+        val maxX = (1f - MIN_VISIBLE_EDGE).coerceAtLeast(0f)
+        val maxY = (1f - MIN_VISIBLE_EDGE).coerceAtLeast(0f)
+        val safeX = x.takeIf { !it.isNaN() && !it.isInfinite() }?.coerceIn(-w + MIN_VISIBLE_EDGE, maxX) ?: 0.04f
+        val safeY = y.takeIf { !it.isNaN() && !it.isInfinite() }?.coerceIn(0f, maxY) ?: 0.04f
+        return copy(x = safeX, y = safeY, width = w, height = h)
+    }
+
+    companion object {
+        const val MIN_WIDTH = 0.36f
+        const val MIN_HEIGHT = 0.24f
+        const val MIN_VISIBLE_EDGE = 0.14f
+
+        fun cascadedForIndex(index: Int): FreeformWindowBounds {
+            val step = index % 5
+            return FreeformWindowBounds(
+                x = (0.03f + step * 0.045f).coerceAtMost(0.24f),
+                y = (0.02f + step * 0.075f).coerceAtMost(0.36f),
+                width = 0.84f,
+                height = 0.52f,
+                zIndex = index,
+                isMinimized = false
+            ).clamped()
+        }
+    }
+}
+
+object FreeformBoundsCodec {
+    fun encode(map: Map<String, FreeformWindowBounds>): String {
+        return map.entries.joinToString(";") { (id, b) ->
+            val c = b.clamped()
+            "$id|${c.x}|${c.y}|${c.width}|${c.height}|${c.zIndex}|${if (c.isMinimized) 1 else 0}"
+        }
+    }
+
+    fun decode(raw: String): Map<String, FreeformWindowBounds> {
+        if (raw.isBlank()) return emptyMap()
+        val out = LinkedHashMap<String, FreeformWindowBounds>()
+        raw.split(";").forEach { entry ->
+            val parts = entry.split("|")
+            if (parts.size < 7) return@forEach
+            val id = parts[0]
+            if (id.isBlank()) return@forEach
+            val parsed = runCatching {
+                FreeformWindowBounds(
+                    x = parts[1].toFloat(),
+                    y = parts[2].toFloat(),
+                    width = parts[3].toFloat(),
+                    height = parts[4].toFloat(),
+                    zIndex = parts[5].toInt(),
+                    isMinimized = parts[6] == "1"
+                ).clamped()
+            }.getOrNull() ?: return@forEach
+            out[id] = parsed
+        }
+        return out
+    }
+}
+

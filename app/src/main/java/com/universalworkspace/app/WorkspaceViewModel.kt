@@ -16,6 +16,8 @@ import androidx.lifecycle.viewModelScope
 import com.universalworkspace.app.data.AppCategory
 import com.universalworkspace.app.data.AppPreferences
 import com.universalworkspace.app.data.DownloadRecordEntity
+import com.universalworkspace.app.data.FreeformBoundsCodec
+import com.universalworkspace.app.data.FreeformWindowBounds
 import com.universalworkspace.app.data.GestureMode
 import com.universalworkspace.app.data.MemoryBudgetMode
 import com.universalworkspace.app.data.PlatformCatalog
@@ -72,6 +74,7 @@ data class WorkspaceUiState(
     val activeWindowId: String? = null,
     val splitWindowIds: List<String> = emptyList(),
     val ratios: SplitLayoutRatios = SplitLayoutRatios(),
+    val freeformBounds: Map<String, FreeformWindowBounds> = emptyMap(),
     val runtimeMap: Map<String, WindowRuntimeInfo> = emptyMap(),
     val capabilities: IsolationCapabilities? = null,
     val poolMetrics: PoolMetrics? = null,
@@ -91,6 +94,9 @@ data class WorkspaceUiState(
             if (windows.isEmpty()) return emptyList()
             maximizedPaneWindowId?.let { maxId ->
                 windows.firstOrNull { it.id == maxId }?.let { return listOf(it) }
+            }
+            if (preferences.currentLayout == WorkspaceLayoutMode.FREEFORM) {
+                return windows.filter { !(freeformBounds[it.id]?.isMinimized ?: false) }
             }
             val count = preferences.currentLayout.paneCount
             if (count <= 1) {
@@ -121,6 +127,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     private val _activeWindowId = MutableStateFlow<String?>(null)
     private val _splitWindowIds = MutableStateFlow<List<String>>(emptyList())
     private val _ratios = MutableStateFlow(SplitLayoutRatios())
+    private val _freeformBounds = MutableStateFlow<Map<String, FreeformWindowBounds>>(emptyMap())
     private val _runtimeMap = MutableStateFlow<Map<String, WindowRuntimeInfo>>(emptyMap())
     private val _capabilities = MutableStateFlow<IsolationCapabilities?>(null)
     private val _poolMetrics = MutableStateFlow<PoolMetrics?>(null)
@@ -184,8 +191,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     val uiState: StateFlow<WorkspaceUiState> = combine(
         coreDataFlow,
         localUiFlow,
-        metaUiFlow
-    ) { core, local, meta ->
+        metaUiFlow,
+        _freeformBounds
+    ) { core, local, meta, freeform ->
         latestPreferences.value = core.prefs
         latestWindows.value = core.windows
         WorkspaceUiState(
@@ -197,6 +205,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             activeWindowId = local.activeId ?: core.windows.firstOrNull()?.id,
             splitWindowIds = local.splitIds,
             ratios = local.ratios,
+            freeformBounds = freeform,
             runtimeMap = local.runtime,
             capabilities = meta.capabilities,
             poolMetrics = meta.poolMetrics,
@@ -216,6 +225,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             val prefs = prefsRepo.preferences.first()
             latestPreferences.value = prefs
             _ratios.value = SplitLayoutRatios(prefs.primaryRatio, prefs.secondaryRatio, prefs.tertiaryRatio).clamped()
+            _freeformBounds.value = FreeformBoundsCodec.decode(prefs.freeformBoundsRaw)
 
             val existing = withContext(Dispatchers.IO) { repository.getAllWindows() }
             if (prefs.restoreWindowsOnLaunch) {
@@ -425,6 +435,98 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             viewModelScope.launch(Dispatchers.IO) {
                 prefsRepo.setSplitRatios(clamped)
             }
+        }
+    }
+
+    fun bringFreeformToFront(windowId: String) {
+        val map = _freeformBounds.value.toMutableMap()
+        val windows = latestWindows.value
+        val maxZ = windows.mapIndexed { idx, w ->
+            (map[w.id] ?: FreeformWindowBounds.cascadedForIndex(idx)).zIndex
+        }.maxOrNull() ?: 0
+        val idx = windows.indexOfFirst { it.id == windowId }.coerceAtLeast(0)
+        val current = map[windowId] ?: FreeformWindowBounds.cascadedForIndex(idx)
+        if (current.zIndex <= maxZ) {
+            map[windowId] = current.copy(zIndex = maxZ + 1, isMinimized = false).clamped()
+            _freeformBounds.value = map
+        }
+        if (_activeWindowId.value != windowId) {
+            selectWindow(windowId)
+        }
+    }
+
+    fun moveFreeformWindow(windowId: String, dx: Float, dy: Float) {
+        val map = _freeformBounds.value.toMutableMap()
+        val idx = latestWindows.value.indexOfFirst { it.id == windowId }.coerceAtLeast(0)
+        val current = map[windowId] ?: FreeformWindowBounds.cascadedForIndex(idx)
+        map[windowId] = current.copy(x = current.x + dx, y = current.y + dy).clamped()
+        _freeformBounds.value = map
+    }
+
+    fun resizeFreeformWindow(windowId: String, dw: Float, dh: Float) {
+        val map = _freeformBounds.value.toMutableMap()
+        val idx = latestWindows.value.indexOfFirst { it.id == windowId }.coerceAtLeast(0)
+        val current = map[windowId] ?: FreeformWindowBounds.cascadedForIndex(idx)
+        map[windowId] = current.copy(width = current.width + dw, height = current.height + dh).clamped()
+        _freeformBounds.value = map
+    }
+
+    fun snapFreeformWindow(windowId: String, target: FreeformWindowBounds) {
+        val map = _freeformBounds.value.toMutableMap()
+        map[windowId] = target.clamped()
+        _freeformBounds.value = map
+        persistFreeformBounds()
+        bringFreeformToFront(windowId)
+    }
+
+    fun toggleMinimizeFreeform(windowId: String) {
+        val map = _freeformBounds.value.toMutableMap()
+        val idx = latestWindows.value.indexOfFirst { it.id == windowId }.coerceAtLeast(0)
+        val current = map[windowId] ?: FreeformWindowBounds.cascadedForIndex(idx)
+        map[windowId] = current.copy(isMinimized = !current.isMinimized)
+        _freeformBounds.value = map
+        persistFreeformBounds()
+        viewModelScope.launch(Dispatchers.Main) { updateRuntimeStatusesFromPool() }
+    }
+
+    fun arrangeFreeformCascade() {
+        val map = LinkedHashMap<String, FreeformWindowBounds>()
+        latestWindows.value.forEachIndexed { idx, win ->
+            map[win.id] = FreeformWindowBounds.cascadedForIndex(idx)
+        }
+        _freeformBounds.value = map
+        persistFreeformBounds()
+    }
+
+    fun arrangeFreeformTiled() {
+        val wins = latestWindows.value
+        if (wins.isEmpty()) return
+        val cols = if (wins.size <= 1) 1 else 2
+        val rows = ((wins.size + cols - 1) / cols).coerceAtLeast(1)
+        val cellW = (1f / cols)
+        val cellH = (1f / rows)
+        val pad = 0.012f
+        val map = LinkedHashMap<String, FreeformWindowBounds>()
+        wins.forEachIndexed { idx, win ->
+            val col = idx % cols
+            val row = idx / cols
+            map[win.id] = FreeformWindowBounds(
+                x = col * cellW + pad,
+                y = row * cellH + pad,
+                width = (cellW - pad * 2f).coerceAtLeast(FreeformWindowBounds.MIN_WIDTH),
+                height = (cellH - pad * 2f).coerceAtLeast(FreeformWindowBounds.MIN_HEIGHT),
+                zIndex = idx,
+                isMinimized = false
+            ).clamped()
+        }
+        _freeformBounds.value = map
+        persistFreeformBounds()
+    }
+
+    fun persistFreeformBounds() {
+        val raw = FreeformBoundsCodec.encode(_freeformBounds.value)
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.setFreeformBoundsRaw(raw)
         }
     }
 

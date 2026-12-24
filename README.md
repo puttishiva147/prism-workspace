@@ -1,6 +1,7 @@
-# Prism Workspace — Universal Multi-Window Workspace for Android
+# Prism Workspace — from STG
+### Universal Multi-Window Workspace for Android
 
-A native Android (Kotlin + Jetpack Compose) multi-application window manager that lets users operate **multiple web applications** and **multiple independent authenticated accounts** simultaneously inside **one** Android app — with **real Chromium-level session isolation**, swipe switching, and **simultaneous 2 / 3 / 4-pane interactive split-screen**.
+A native Android (Kotlin + Jetpack Compose) multi-application window manager **from STG** that lets users operate **multiple web applications** and **multiple independent authenticated accounts** simultaneously inside **one** Android app — with **real Chromium-level session isolation**, **full-freedom drag/move/resize floating windows**, swipe switching, drag-to-reorder, and **simultaneous 2 / 3 / 4-pane interactive split-screen**.
 
 > **Not a traditional browser.** No omnibox address bar or conventional tab strip.  
 > **Not a chatbot.** Each window runs the actual web application in its own isolated session partition.
