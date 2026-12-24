@@ -49,6 +49,7 @@ interface WindowWebCallbacks {
     fun onRenderProcessGone(windowId: String, didCrash: Boolean)
     fun onFileChooserRequested(windowId: String, params: WebChromeClient.FileChooserParams, callback: ValueCallback<Array<Uri>>)
     fun onPermissionRequested(prompt: WebPermissionPrompt)
+    fun onPermissionRequestCancelled(windowId: String)
     fun onPopupRequested(request: WebPopupRequest)
     fun onDownloadRequested(windowId: String, url: String, userAgent: String, contentDisposition: String, mimeType: String, contentLength: Long)
     fun onExternalSchemeRequested(windowId: String, uri: Uri)
@@ -243,18 +244,35 @@ class WorkspaceWebChromeClient(
 
     override fun onPermissionRequest(request: PermissionRequest?) {
         if (request == null) return
-        val origin = request.origin?.host ?: "this website"
         val requested = request.resources?.toList().orEmpty()
+        // WebView may add new protected resource types in future releases.
+        // Only expose the explicitly supported camera/microphone/DRM resources.
+        val supported = requested.filter { resource ->
+            resource == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                resource == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                resource == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+        }
+        if (supported.isEmpty()) {
+            request.deny()
+            return
+        }
+
+        val origin = request.origin?.host ?: "this website"
         callbacks.onPermissionRequested(
             WebPermissionPrompt(
                 windowId = windowId,
                 origin = origin,
-                resources = requested,
+                resources = supported,
                 isGeolocation = false,
-                onGrant = { request.grant(request.resources) },
+                onGrant = { request.grant(supported.toTypedArray()) },
                 onDeny = { request.deny() }
             )
         )
+    }
+
+    override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+        super.onPermissionRequestCanceled(request)
+        callbacks.onPermissionRequestCancelled(windowId)
     }
 
     override fun onGeolocationPermissionsShowPrompt(
