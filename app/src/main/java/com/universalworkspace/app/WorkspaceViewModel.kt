@@ -1293,21 +1293,26 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         contentLength: Long
     ) {
         val window = latestWindows.value.firstOrNull { it.id == windowId } ?: return
-        if (!url.startsWith("https://")) {
-            _toastMessage.tryEmit("Blocked non-HTTPS download for security.")
+        // Android correctly blocks cleartext downloads because the app has a strict
+        // network security policy. Some sites still expose an HTTP download URL even
+        // when the same resource is available over HTTPS. Upgrade only the standard
+        // HTTP endpoint; never enable cleartext traffic or follow an insecure URL.
+        val secureUrl = secureDownloadUrl(url)
+        if (secureUrl == null) {
+            _toastMessage.tryEmit("This download has no safe HTTPS URL. Ask the site for a secure download link.")
             return
         }
-        val rawName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val rawName = URLUtil.guessFileName(secureUrl, contentDisposition, mimeType)
         val safeName = UrlUtils.sanitizeFilename(rawName)
         runCatching {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
+            val request = DownloadManager.Request(Uri.parse(secureUrl)).apply {
                 setTitle(safeName)
                 setDescription("Downloaded from ${window.displayLabel}")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
                 if (userAgent.isNotBlank()) addRequestHeader("User-Agent", userAgent)
                 // Strictly pull cookies from THIS window's isolated profile (never the global singleton!).
-                profileManager.getCookieHeaderForDownload(window.profileName, url)?.let { cookie ->
+                profileManager.getCookieHeaderForDownload(window.profileName, secureUrl)?.let { cookie ->
                     if (cookie.isNotBlank()) addRequestHeader("Cookie", cookie)
                 }
             }
@@ -1332,6 +1337,23 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             _toastMessage.tryEmit("Downloading $safeName…")
         }.onFailure {
             _toastMessage.tryEmit("Download could not start on this device.")
+        }
+    }
+
+    private fun secureDownloadUrl(rawUrl: String): String? {
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (uri.host.isNullOrBlank()) return null
+        return when (scheme) {
+            "https" -> uri.toString()
+            "http" -> {
+                // Only upgrade the default HTTP port. A custom port may not speak TLS.
+                if (uri.port != -1 && uri.port != 80) return null
+                uri.buildUpon().scheme("https").apply {
+                    if (uri.port == 80) port(-1)
+                }.build().toString()
+            }
+            else -> null
         }
     }
 
