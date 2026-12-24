@@ -46,6 +46,9 @@ class WorkspaceUnitTests {
     fun `url normalization upgrades http and rejects unsafe schemes`() {
         assertEquals("https://claude.ai", UrlUtils.normalizeUserUrl("claude.ai"))
         assertEquals("https://chatgpt.com/c/123", UrlUtils.normalizeUserUrl("http://chatgpt.com/c/123"))
+        assertEquals("https://example.com/path", UrlUtils.normalizeUserUrl("HtTp://example.com/path"))
+        assertEquals("https://example.com/path", UrlUtils.normalizeUserUrl("HTTPS://example.com/path"))
+        assertNull(UrlUtils.normalizeUserUrl("https://user:password@example.com"))
         assertEquals("https://app.example.com", UrlUtils.normalizeUserUrl("  https://app.example.com  "))
         assertNull(UrlUtils.normalizeUserUrl(""))
         assertNull(UrlUtils.normalizeUserUrl("   "))
